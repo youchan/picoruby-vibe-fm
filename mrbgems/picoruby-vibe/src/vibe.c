@@ -253,6 +253,55 @@ void pvf_vibe_boot_done(void) {
   if (nparams > 0) { vibe_params(params, nparams); params_live = 1; }
 }
 
+/* ---- HOME: what every control does (vg_controls), declared by Ruby ---- */
+
+#define HELP_ROWS 22
+#define HELP_TEXT 2048
+static char help_text[HELP_TEXT];
+static int help_ntext;
+static const char *help_title = "PICORUBY";
+static const char *help_rows[HELP_ROWS * 2];
+static int help_n, help_open;
+static const char *const HELP_DEFAULT[] = { "KEYS", "notes to the Ruby app (Vibe.on_note)", "HOME", "this overview" };
+
+static const char *help_str(const char *s) {
+  int n = (int)strlen(s);
+  if (help_ntext + n + 1 > HELP_TEXT) return "";
+  char *d = help_text + help_ntext;
+  memcpy(d, s, (size_t)n + 1);
+  help_ntext += n + 1;
+  return d;
+}
+
+/* Vibe._controls_clear(title) / Vibe._controls_add(name, what) */
+static void c_controls_clear(mrbc_vm *vm, mrbc_value v[], int argc) {
+  help_ntext = 0; help_n = 0;
+  help_title = help_str(MRBC_ARG_S(1, "PICORUBY"));
+  SET_NIL_RETURN();
+}
+static void c_controls_add(mrbc_vm *vm, mrbc_value v[], int argc) {
+  if (help_n < HELP_ROWS) {
+    help_rows[help_n * 2] = help_str(MRBC_ARG_S(1, ""));
+    help_rows[help_n * 2 + 1] = help_str(MRBC_ARG_S(2, ""));
+    help_n++;
+  }
+  SET_NIL_RETURN();
+}
+
+int pvf_vibe_home_event(const vibe_event *e) {
+  if (e->type != VIBE_EV_BUTTON || !e->down) return help_open && e->type == VIBE_EV_BUTTON;
+  if (e->id == VB_HOME) { help_open = !help_open; return 1; }
+  if (e->id == VB_RETURN && help_open) { help_open = 0; return 1; }
+  return 0;
+}
+
+int pvf_vibe_home_draw(void) {
+  if (!help_open) return 0;
+  if (help_n) vg_controls(help_title, help_rows, help_n);
+  else vg_controls(help_title, HELP_DEFAULT, 2);
+  return 1;
+}
+
 /* ---- Float#round(digits = 0): mruby/c's Float has none ---- */
 
 static void c_float_round(mrbc_vm *vm, mrbc_value v[], int argc) {
@@ -301,6 +350,8 @@ void pvf_vibe_init(float sample_rate) {
   mrbc_define_method(0, m, "_led_pad", c_led_pad);
   mrbc_define_method(0, m, "_led_ring", c_led_ring);
   mrbc_define_method(0, m, "_label", c_label);
+  mrbc_define_method(0, m, "_controls_clear", c_controls_clear);
+  mrbc_define_method(0, m, "_controls_add", c_controls_add);
   mrbc_define_method(0, m, "_param_def", c_param_def);
   mrbc_define_method(0, m, "_param_get", c_param_get);
   mrbc_define_method(0, m, "_param_set", c_param_set);

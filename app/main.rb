@@ -32,6 +32,18 @@ apply = lambda do
 end
 apply.call
 
+Vibe.controls("VOCODER", [
+  ["KEYS", "play the carrier (sing into IN 1)"],
+  ["ENCODER 1", "formant shift"],
+  ["ENCODER 2", "release"],
+  ["ENCODER 3", "dry / wet"],
+  ["ENCODER 4", "bands (4-20)"],
+  ["PADS 1-4", "carrier: saw, square, noise, PSG"],
+  ["PAD 5", "freeze the spectrum"],
+  ["NO INPUT", "the keys play the synth itself"],
+  ["HOME", "this overview"]
+])
+
 Vibe.on_note do |note, vel|
   if carrier == :psg
     if vel > 0

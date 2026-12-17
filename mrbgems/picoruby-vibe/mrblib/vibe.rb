@@ -9,6 +9,7 @@
 #   Vibe.on_param { |index, value| }       # the DAW moved a parameter
 #   Vibe.on_frame { }                      # once per drawn frame: Screen.clear, draw; shown when it returns
 #   cutoff = Vibe.param(:cutoff, "Cutoff", 0.0, 1.0, 0.5)   # before Vibe.run; read with cutoff.value
+#   Vibe.controls("TITLE", [["KEYS", "what they do"], ...])  # HOME shows it (vg_controls)
 #   Vibe.run                               # dispatches events forever (call it last)
 module Vibe
   # event types (vibe.h)
@@ -177,6 +178,12 @@ module Vibe
       id = KNOB_IDS[knob]
       Vibe._led_ring(id, value.to_f, bipolar) if id
     end
+  end
+
+  # HOME shows what every control does: Vibe.controls("VOCODER", [["KEYS", "play the carrier"], ...]) (up to 22 rows)
+  def self.controls(title, rows)
+    _controls_clear(title.to_s)
+    rows.each { |r| _controls_add(r[0].to_s, r[1].to_s) }
   end
 
   def self.label(button, text)

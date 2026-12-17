@@ -65,7 +65,7 @@ static void run_vm(void) {
 }
 
 void vibe_on_event(const vibe_event *e) {
-  pvf_vibe_event(e);
+  if (!pvf_vibe_home_event(e)) pvf_vibe_event(e);   /* HOME (and RETURN while it is open): the overview */
   if (vm_state == PVF_SCHED_WAITING) vm_state = pvf_sched_state();   /* the event may have woken the app */
   run_vm();
 }
@@ -87,6 +87,7 @@ void vibe_on_draw(uint16_t *fb) {
   pvf_vibe_frame();
   if (vm_state == PVF_SCHED_WAITING) vm_state = pvf_sched_state();
   run_vm();
+  if (pvf_vibe_home_draw()) return;
   int drawn = pvf_vibe_draw();
   if (drawn == 1) return;
   if (drawn == 0) vg_clear(0x0B1220);
