@@ -18,4 +18,11 @@ run: $(BIN)
 	./$(BIN)
 
 clean:
-	rm -f $(BIN) synthetic_modulator.wav synthetic_carrier.wav vocoded_output.wav
+	rm -f $(BIN) coef_check synthetic_modulator.wav synthetic_carrier.wav vocoded_output.wav
+
+coef_check: coef_check.c ../../ports/common/vocoder.c ../../include/vocoder.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o coef_check coef_check.c ../../ports/common/vocoder.c $(LDLIBS)
+
+.PHONY: coef
+coef: coef_check
+	./coef_check

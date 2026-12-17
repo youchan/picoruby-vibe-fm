@@ -6,7 +6,7 @@
  *
  * Hardware-independent: no I/O, no malloc. The per-sample hot path
  * (vocoder_process_sample/_block, and the biquad it calls) is pure
- * fixed-point (Q15 for samples and envelopes, Q14 for biquad coefficients)
+ * fixed-point (Q15 for samples and envelopes, Q28 for biquad coefficients)
  * and needs nothing beyond <stdint.h>: some targets this runs on (the
  * JieLi pi32v2 toolchain this project's firmware ships for) are
  * freestanding, with no hardware float and no libm, so no float appears
@@ -35,8 +35,8 @@ extern "C" {
 #define VOCODER_Q15_ONE 32768
 
 /* A single second-order IIR section (RBJ cookbook form), normalized so
- * a0 == 1. Coefficients are Q14 fixed point (16384 = 1.0; clamped to
- * +-1.999 so they always fit); x1/x2/y1/y2 are Q15 sample state. */
+ * a0 == 1. Coefficients are Q28 fixed point (268435456 = 1.0; clamped to
+ * +-7.99 so they always fit); x1/x2/y1/y2 are Q15 sample state. */
 typedef struct {
     int32_t b0, b1, b2, a1, a2;
     int32_t x1, x2, y1, y2;

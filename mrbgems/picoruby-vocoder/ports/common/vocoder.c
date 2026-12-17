@@ -70,14 +70,16 @@ static float vdr_logf(float x) {
 static float vdr_log2f(float x) { return vdr_logf(x) * VDR_LOG2E; }
 static float vdr_powf(float base, float exp) { return vdr_expf(exp * vdr_logf(base)); }
 
-/* ---- fixed-point hot path (Q15 samples/envelopes, Q14 biquad coefficients) ---- */
+/* ---- fixed-point hot path (Q15 samples/envelopes, Q28 biquad coefficients) ---- */
 
-#define Q14_ONE 16384.0f
+/* Q28 (was Q14 in fm1-vocoder): at 96 kHz the lowest bands' a1 is about -1.998, and Q14 moved their centres by
+ * up to 8 %. Q28 keeps them within float's own precision; the products still fit the int64 accumulator. */
+#define Q28_ONE 268435456.0f
 
-static int32_t to_q14(float v) {
-    if (v > 1.999f) v = 1.999f;
-    if (v < -1.999f) v = -1.999f;
-    return (int32_t)(v * Q14_ONE);
+static int32_t to_q28(float v) {
+    if (v > 7.99f) v = 7.99f;
+    if (v < -7.99f) v = -7.99f;
+    return (int32_t)(v * Q28_ONE + (v < 0 ? -0.5f : 0.5f));
 }
 
 static int32_t to_q15(float v) {       /* for the 0..1 ratio knobs and envelope coefficients */
@@ -92,7 +94,7 @@ static int32_t to_q15(float v) {       /* for the 0..1 ratio knobs and envelope 
 static int32_t biquad_process(vocoder_biquad_t *f, int32_t in) {
     int64_t acc = (int64_t)f->b0 * in + (int64_t)f->b1 * f->x1 + (int64_t)f->b2 * f->x2
                 - (int64_t)f->a1 * f->y1 - (int64_t)f->a2 * f->y2;
-    int32_t out = (int32_t)(acc >> 14);  /* Q14 coeff * Q15 sample = Q29 -> Q15 */
+    int32_t out = (int32_t)(acc >> 28);  /* Q28 coeff * Q15 sample = Q43 -> Q15 */
     f->x2 = f->x1;
     f->x1 = in;
     f->y2 = f->y1;
@@ -106,7 +108,7 @@ static void biquad_reset_state(vocoder_biquad_t *f) {
 
 /* RBJ cookbook band-pass (constant skirt gain), bandwidth given in octaves, centered at
  * center_hz. Designed in float (rare: a filter rebuild, not per sample), coefficients stored
- * as Q14 fixed point for the hot path. */
+ * as Q28 fixed point for the hot path. */
 static void biquad_set_bandpass(vocoder_biquad_t *f, float sample_rate,
                                  float center_hz, float bw_octaves) {
     float w0 = 2.0f * VDR_PI * center_hz / sample_rate;
@@ -121,14 +123,14 @@ static void biquad_set_bandpass(vocoder_biquad_t *f, float sample_rate,
     float a1 = -2.0f * cos_w0;
     float a2 = 1.0f - alpha;
 
-    f->b0 = to_q14(b0 / a0);
-    f->b1 = to_q14(b1 / a0);
-    f->b2 = to_q14(b2 / a0);
-    f->a1 = to_q14(a1 / a0);
-    f->a2 = to_q14(a2 / a0);
+    f->b0 = to_q28(b0 / a0);
+    f->b1 = to_q28(b1 / a0);
+    f->b2 = to_q28(b2 / a0);
+    f->a1 = to_q28(a1 / a0);
+    f->a2 = to_q28(a2 / a0);
 }
 
-/* RBJ cookbook high-pass, Q = 0.707 (Butterworth). Same design-in-float, store-as-Q14 approach. */
+/* RBJ cookbook high-pass, Q = 0.707 (Butterworth). Same design-in-float, store-as-Q28 approach. */
 static void biquad_set_highpass(vocoder_biquad_t *f, float sample_rate,
                                  float cutoff_hz, float q) {
     float w0 = 2.0f * VDR_PI * cutoff_hz / sample_rate;
@@ -143,11 +145,11 @@ static void biquad_set_highpass(vocoder_biquad_t *f, float sample_rate,
     float a1 = -2.0f * cos_w0;
     float a2 = 1.0f - alpha;
 
-    f->b0 = to_q14(b0 / a0);
-    f->b1 = to_q14(b1 / a0);
-    f->b2 = to_q14(b2 / a0);
-    f->a1 = to_q14(a1 / a0);
-    f->a2 = to_q14(a2 / a0);
+    f->b0 = to_q28(b0 / a0);
+    f->b1 = to_q28(b1 / a0);
+    f->b2 = to_q28(b2 / a0);
+    f->a1 = to_q28(a1 / a0);
+    f->a2 = to_q28(a2 / a0);
 }
 
 #define VOCODER_BAND_LOW_HZ 100.0f
