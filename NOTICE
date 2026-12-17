@@ -1,0 +1,24 @@
+picoruby-vibe-fm
+Copyright (c) 2026 youchan
+Licensed under the MIT License (see LICENSE).
+
+This project includes or builds on the following third-party software:
+
+- PicoRuby (https://github.com/picoruby/picoruby)
+  Copyright (c) HASUMI Hitoshi and contributors. MIT License.
+  Included as the git submodule vendor/picoruby.
+
+- mruby/c (bundled in PicoRuby)
+  Copyright (c) Kyushu Institute of Technology and
+  Shimane IT Open-Innovation Center. BSD 3-Clause License.
+
+- Prism (bundled in PicoRuby)
+  Copyright (c) Shopify Inc. MIT License.
+
+- VIBE FM SDK (https://github.com/Vibe-FM-SDK/vibe-fm-sdk)
+  Copyright 2026 Sven Trogus (zvenson). Apache License 2.0.
+  Included as the git submodule vendor/vibe-fm-sdk; see vendor/vibe-fm-sdk/NOTICE.
+
+- picoruby-fm1 (https://github.com/youchan/picoruby-fm1)
+  This project is derived from picoruby-fm1, which builds on
+  fm1-base (Charles Vestal) and felucca-bsp (hugelton).

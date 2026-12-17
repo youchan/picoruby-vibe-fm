@@ -1,0 +1,6 @@
+[submodule "vendor/picoruby"]
+	path = vendor/picoruby
+	url = https://github.com/picoruby/picoruby
+[submodule "vendor/vibe-fm-sdk"]
+	path = vendor/vibe-fm-sdk
+	url = https://github.com/Vibe-FM-SDK/vibe-fm-sdk
