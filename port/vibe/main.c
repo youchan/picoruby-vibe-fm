@@ -15,6 +15,7 @@
 #include "mrubyc.h"
 #include "console.h"
 #include "sched.h"
+#include "pvf_vibe.h"
 
 VIBE_PARALLEL_AUDIO
 
@@ -31,15 +32,21 @@ static unsigned draws;
 
 #define PVF_SLICE_OPS 20000            /* per control-flow call: at most this many opcodes ... */
 #define PVF_SLICE_MS 2.0f              /* ... or this much audio-timeline time */
+#define PVF_BOOT_SLICES 25             /* in vibe_on_init: at most 25 x 20000 opcodes */
 
 void vibe_on_init(float sample_rate) {
+  sr = sample_rate;
   mrbc_init(vm_heap, sizeof vm_heap);
+  pvf_vibe_init(sample_rate);
   if (mrbc_create_task(main_rb, 0) == NULL) {
     pvf_console_puts("PicoRuby: could not create the main task\n");
     vm_state = PVF_SCHED_DONE;
   }
-  sr = sample_rate;
   pvf_sched_init(sample_rate);
+  /* Boot: run the app until it waits (Vibe.run) or ends, so what it declares (Vibe.param) is known in init. */
+  for (int i = 0; i < PVF_BOOT_SLICES && vm_state == PVF_SCHED_READY; i++)
+    vm_state = pvf_run_slice(PVF_SLICE_OPS, 1e9f);
+  pvf_vibe_boot_done();
   vibe_log("picoruby-vibe-fm started");
 }
 
@@ -48,7 +55,8 @@ static void run_vm(void) {
 }
 
 void vibe_on_event(const vibe_event *e) {
-  (void)e;
+  pvf_vibe_event(e);
+  if (vm_state == PVF_SCHED_WAITING) vm_state = pvf_sched_state();   /* the event may have woken the app */
   run_vm();
 }
 
@@ -59,8 +67,12 @@ void vibe_on_audio(const float *in, float *l, float *r, int n) {
 
 void vibe_on_draw(uint16_t *fb) {
   (void)fb;
+  pvf_vibe_frame();
+  if (vm_state == PVF_SCHED_WAITING) vm_state = pvf_sched_state();
   run_vm();
-  vg_clear(0x0B1220);
+  int drawn = pvf_vibe_draw();
+  if (drawn == 1) return;
+  if (drawn == 0) vg_clear(0x0B1220);
   vg_text("PicoRuby", 12, 8, VG_MED, 0xCC342D, VG_LEFT);
   {                                    /* status: the timeline, the VM's state, a draw counter (the UI is alive) */
     static const char *const st[] = { "done", "waiting", "running" };
