@@ -1,1 +1,1 @@
-{"name": "PICORUBY", "version": "0.1", "author": "youchan", "description": "PicoRuby (mruby/c) on VIBE FM, with a vocoder", "license": "MIT"}
+{"name": "PicoRuby VIBE FM", "version": "0.1", "author": "youchan", "description": "PicoRuby (mruby/c) on VIBE FM: a vocoder you program in Ruby", "license": "MIT"}

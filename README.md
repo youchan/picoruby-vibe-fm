@@ -1,6 +1,6 @@
-# picoruby-vibe-fm
+# PicoRuby VIBE FM
 
-PicoRuby ported to VIBE FM, with a vocoder shipped as an mrbgem. Derived from picoruby-fm1.
+`picoruby-vibe-fm`: PicoRuby ported to VIBE FM, with a vocoder shipped as an mrbgem. Derived from picoruby-fm1.
 
 PicoRuby を VIBE FM に移植し、ボコーダーを mrbgem として載せたもの。picoruby-fm1 から派生。
 

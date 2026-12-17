@@ -259,7 +259,7 @@ void pvf_vibe_boot_done(void) {
 #define HELP_TEXT 2048
 static char help_text[HELP_TEXT];
 static int help_ntext;
-static const char *help_title = "PICORUBY";
+static const char *help_title = "PICORUBY VIBE FM";
 static const char *help_rows[HELP_ROWS * 2];
 static int help_n, help_open;
 static const char *const HELP_DEFAULT[] = { "KEYS", "notes to the Ruby app (Vibe.on_note)", "HOME", "this overview" };
@@ -276,7 +276,7 @@ static const char *help_str(const char *s) {
 /* Vibe._controls_clear(title) / Vibe._controls_add(name, what) */
 static void c_controls_clear(mrbc_vm *vm, mrbc_value v[], int argc) {
   help_ntext = 0; help_n = 0;
-  help_title = help_str(MRBC_ARG_S(1, "PICORUBY"));
+  help_title = help_str(MRBC_ARG_S(1, "PICORUBY VIBE FM"));
   SET_NIL_RETURN();
 }
 static void c_controls_add(mrbc_vm *vm, mrbc_value v[], int argc) {

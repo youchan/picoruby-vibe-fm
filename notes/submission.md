@@ -4,9 +4,8 @@ Rules: https://thefirmwarehub.com/lab/rules/ – deadline 2026-12-27 23:59 CET.
 
 ## Name (≤ 40 characters)
 
-**PicoRuby Vocoder** (16 characters)
-
-Alternatives: "PicoRuby VIBE FM" (16), "Ruby Vocoder for VIBE FM" (24).
+**PicoRuby VIBE FM** (16 characters) – chosen. The same as the repository's name, so it says it is a port; the
+vocoder is told by the description. (`app/firmware.json` "name", the README title and HOME's default title match.)
 
 ## One line
 
