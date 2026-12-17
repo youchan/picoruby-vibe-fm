@@ -16,6 +16,7 @@
 #include "console.h"
 #include "sched.h"
 #include "pvf_vibe.h"
+#include "pvf_vocoder.h"
 
 VIBE_PARALLEL_AUDIO
 
@@ -38,6 +39,8 @@ void vibe_on_init(float sample_rate) {
   sr = sample_rate;
   mrbc_init(vm_heap, sizeof vm_heap);
   pvf_vibe_init(sample_rate);
+  pvf_vocoder_init(sample_rate);
+  pvf_vocoder_rb_init();
   if (mrbc_create_task(main_rb, 0) == NULL) {
     pvf_console_puts("PicoRuby: could not create the main task\n");
     vm_state = PVF_SCHED_DONE;
@@ -61,8 +64,7 @@ void vibe_on_event(const vibe_event *e) {
 }
 
 void vibe_on_audio(const float *in, float *l, float *r, int n) {
-  (void)in;
-  for (int i = 0; i < n; i++) l[i] = r[i] = 0.0f;
+  pvf_vocoder_audio(in, l, r, n);
 }
 
 void vibe_on_draw(uint16_t *fb) {

@@ -110,14 +110,33 @@ module Vibe
     end
   end
 
+  # An error in a handler: shown on the display (the console over the picture) and in the log; the app goes on.
+  $vibe_last_error = nil
+  def self.report(e)
+    msg = "#{e.class}: #{e.message}"
+    return if msg == $vibe_last_error     # the same error every frame: shown once
+    $vibe_last_error = msg
+    puts msg
+    log(msg)
+    Screen.console = true
+  end
+
   # Runs the app: waits for events and frames and calls the handlers. Never returns.
   def self.run
     while true
       while ev = _poll
-        dispatch(ev)
+        begin
+          dispatch(ev)
+        rescue => e
+          report(e)
+        end
       end
       if _frame? && $vibe_frame
-        $vibe_frame.call
+        begin
+          $vibe_frame.call
+        rescue => e
+          report(e)
+        end
         Screen.show
       end
       _wait
@@ -198,5 +217,16 @@ module Vibe
     def self.text(str, x, y, font = :small, rgb = 0xE6EAF2, align = :left)
       _text(str.to_s, x, y, FONTS[font] || 0, rgb, ALIGN[align] || 0)
     end
+  end
+end
+
+# mruby/c has Proc.new but no Kernel#proc / #lambda; these give the block back (proc semantics).
+class Object
+  def proc(&block)
+    block
+  end
+
+  def lambda(&block)
+    block
   end
 end

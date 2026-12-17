@@ -253,6 +253,22 @@ void pvf_vibe_boot_done(void) {
   if (nparams > 0) { vibe_params(params, nparams); params_live = 1; }
 }
 
+/* ---- Float#round(digits = 0): mruby/c's Float has none ---- */
+
+static void c_float_round(mrbc_vm *vm, mrbc_value v[], int argc) {
+  double x = mrbc_float(v[0]);
+  int digits = argc >= 1 ? MRBC_ARG_I(1) : 0;
+  if (digits <= 0) {
+    double r = x < 0 ? -__builtin_floor(-x + 0.5) : __builtin_floor(x + 0.5);
+    SET_INT_RETURN((mrbc_int_t)r);
+    return;
+  }
+  double m = 1;
+  for (int i = 0; i < digits && i < 15; i++) m *= 10;
+  double r = (x < 0 ? -__builtin_floor(-x * m + 0.5) : __builtin_floor(x * m + 0.5)) / m;
+  SET_FLOAT_RETURN(r);
+}
+
 /* ---- require ---- */
 
 static void c_require(mrbc_vm *vm, mrbc_value v[], int argc) {
@@ -273,6 +289,7 @@ void pvf_vibe_init(float sample_rate) {
   vibe_notes(VIBE_NOTES);                       /* keys, MIDI and the DAW's notes arrive as VIBE_EV_NOTE */
 
   mrbc_define_method(0, mrbc_class_object, "require", c_require);
+  mrbc_define_method(0, MRBC_CLASS(Float), "round", c_float_round);
   mrbc_class *m = mrbc_define_module(0, "Vibe");
   mrbc_define_method(0, m, "_poll", c_poll);
   mrbc_define_method(0, m, "_frame?", c_frame_p);

@@ -36,7 +36,7 @@ echo "-- compiling $MAIN_RB"
 "$MRBC" -Bmain_rb -o "$O/main_rb.c" "$MAIN_RB"
 
 # mrbgems: their C (src/*.c, ports/common/*.c), include/ and mrblib/*.rb (one C array each: pvf_mrblib_<name>)
-GEMS="vibe"
+GEMS="vibe vocoder"
 GEM_SRC=""; GEM_INC=""
 for g in $GEMS; do
   d=mrbgems/picoruby-$g
