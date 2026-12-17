@@ -48,6 +48,7 @@ uint32_t pvf_vocoder_dropped(void) { return dropped; }
 static volatile int32_t lv[VOCODER_MAX_BANDS];   /* band envelopes, Q15 */
 static volatile int32_t lv_bands;
 static volatile int32_t input_on;
+static volatile int32_t synth_mode;           /* 1 = no voice on the input: the carrier plays on its own */
 
 int pvf_vocoder_levels(float *out, int max) {
   int n = lv_bands;
@@ -56,6 +57,7 @@ int pvf_vocoder_levels(float *out, int max) {
   return n;
 }
 int pvf_vocoder_input_on(void) { return input_on; }
+int pvf_vocoder_synth_mode(void) { return synth_mode; }
 
 /* ---- the audio flow's own state ---- */
 
@@ -72,6 +74,14 @@ static int carrier = PVF_CARRIER_SAW;
 static float carrier_mix = 0.0f, noise_mix = 0.08f, input_gain = 1.0f, level = 2.0f;
 static float amp_coef;
 
+/* the fallback: without a voice on IN 1 (off, or quieter than about -40 dB for 300 ms) the keys still sound –
+ * the carrier, through a gentle low-pass, fades in; a voice coming back fades the vocoder in again */
+static int fallback = 1;
+static float in_pow, pow_coef, fb_amt, fb_coef;
+static uint32_t quiet;
+static vd_svf fb_svf;
+static vd_svf_c fb_svf_c;
+#define FB_QUIET_POW 1e-4f                         /* rms 0.01 */
 void pvf_vocoder_init(float sample_rate) {
   sr = sample_rate;
   vocoder_init(&vc, sr, 16);
@@ -80,7 +90,13 @@ void pvf_vocoder_init(float sample_rate) {
   lv_bands = vc.num_bands;
   amp_coef = 1.0f - vd_coef(0.004f, sr);          /* ~4 ms glide of each voice's level: no clicks */
   for (int i = 0; i < VOICES; i++) V[i].note = -1;
+  pow_coef = 1.0f - vd_coef(0.05f, sr);
+  fb_coef = 1.0f - vd_coef(0.08f, sr);
+  vd_svf_set(&fb_svf_c, 2800.0f, 0.7f, sr);
+  quiet = (uint32_t)(0.3f * sr);                  /* no voice yet: the keys play the synth from the start */
 }
+
+int pvf_vocoder_carrier_ext(void) { return carrier == PVF_CARRIER_EXT; }   /* the audio flow's own */
 
 static void note_on(int note, float vel) {
   voice *v = 0;
@@ -111,6 +127,7 @@ static void set_param(int id, float x) {
   case PVF_VP_NOISE:     noise_mix = x; break;
   case PVF_VP_INPUT_GAIN: input_gain = x; break;
   case PVF_VP_LEVEL:     level = x; break;
+  case PVF_VP_FALLBACK:  fallback = x != 0; break;
   }
 }
 
@@ -143,12 +160,16 @@ static inline int32_t to_q15(float x) {
   return (int32_t)(x * 32767.0f);
 }
 
-void pvf_vocoder_audio(const float *in, float *l, float *r, int n) {
+void pvf_vocoder_audio(const float *in, const float *ext, float *l, float *r, int n) {
   take_commands();
   input_on = in != 0;
+  uint32_t quiet_limit = (uint32_t)(0.3f * sr);
   for (int i = 0; i < n; i++) {
     float c = 0, gate = 0;
-    for (int k = 0; k < VOICES; k++) {
+    if (carrier == PVF_CARRIER_EXT) {              /* another engine's sound (PSG) as the carrier */
+      c = ext ? ext[i] : 0.0f;
+      gate = 1.0f;
+    } else for (int k = 0; k < VOICES; k++) {
       voice *v = &V[k];
       v->amp += (v->target - v->amp) * amp_coef;
       if (v->amp < 1e-5f && v->target == 0) { v->amp = 0; continue; }
@@ -158,14 +179,23 @@ void pvf_vocoder_audio(const float *in, float *l, float *r, int n) {
       c += s * v->amp;
       gate += v->amp;
     }
-    c *= 0.3f;
-    if (gate > 1.0f) gate = 1.0f;                  /* noise (the unvoiced part) only while a note sounds */
-    c += vd_noise_next(&noise) * gate * (carrier == PVF_CARRIER_SAW_NOISE ? 0.25f : noise_mix);
+    if (carrier != PVF_CARRIER_EXT) {
+      c *= 0.3f;
+      if (gate > 1.0f) gate = 1.0f;                /* noise (the unvoiced part) only while a note sounds */
+      c += vd_noise_next(&noise) * gate * (carrier == PVF_CARRIER_SAW_NOISE ? 0.25f : noise_mix);
+    }
     float m = in ? in[i] * input_gain : 0.0f;
+    in_pow += (m * m - in_pow) * pow_coef;
+    if (in && in_pow > FB_QUIET_POW) quiet = 0; else if (quiet < quiet_limit) quiet++;
+    float fb_target = fallback && quiet >= quiet_limit ? 1.0f : 0.0f;
+    fb_amt += (fb_target - fb_amt) * fb_coef;
     int32_t y = vocoder_process_sample(&vc, to_q15(m), to_q15(c));
-    float o = (float)y * (1.0f / 32768.0f) * level + c * carrier_mix;
+    float o = (float)y * (1.0f / 32768.0f) * level * (1.0f - fb_amt) + c * carrier_mix;
+    if (fb_amt > 1e-4f) o += vd_svf_tick(&fb_svf, &fb_svf_c, c).lp * 1.5f * fb_amt;
     o = vd_tanh(o);
     l[i] = r[i] = o;
   }
   for (int b = 0; b < vc.num_bands; b++) lv[b] = vc.bands[b].envelope;
+  synth_mode = fb_amt > 0.5f;
+  if (in_pow < 1e-20f) in_pow = 0;                 /* no denormals */
 }

@@ -35,26 +35,34 @@ MAIN_RB="${1:-app/main.rb}"
 echo "-- compiling $MAIN_RB"
 "$MRBC" -Bmain_rb -o "$O/main_rb.c" "$MAIN_RB"
 
-# mrbgems: their C (src/*.c, ports/common/*.c), include/ and mrblib/*.rb (one C array each: pvf_mrblib_<name>)
-GEMS="vibe vocoder"
-GEM_SRC=""; GEM_INC=""
+# mrbgems: their C (src/*.c, ports/common/*.c, ports/vibe/*.c), include/ and mrblib/*.rb (one C array each:
+# pvf_mrblib_<name>). picoruby-psg also takes PicoRuby's engine (unchanged) and only its board-free mrblib.
+GEMS="vibe vocoder psg"
+GEM_SRC=""; GEM_INC=""; PSG_UP=$PRB/mrbgems/picoruby-psg
 for g in $GEMS; do
   d=mrbgems/picoruby-$g
   GEM_INC="$GEM_INC -I$d/include"
   for f in "$d"/src/*.c "$d"/ports/common/*.c "$d"/ports/vibe/*.c; do [ -f "$f" ] && GEM_SRC="$GEM_SRC $f"; done
-  if ls "$d"/mrblib/*.rb >/dev/null 2>&1; then
-    "$MRBC" -Bpvf_mrblib_$g -o "$O/mrblib_$g.c" "$d"/mrblib/*.rb
+  RB=$(ls "$d"/mrblib/*.rb 2>/dev/null || true)
+  if [ "$g" = psg ]; then
+    GEM_INC="$GEM_INC -I$PSG_UP/include"
+    GEM_SRC="$GEM_SRC $PSG_UP/ports/common/psg.c"
+    RB="$d/mrblib/driver.rb $d/mrblib/driver_board.rb $d/mrblib/prs.rb $d/mrblib/sound.rb"   # (Synth needs midibase)
+  fi
+  if [ -n "$RB" ]; then
+    "$MRBC" -Bpvf_mrblib_$g -o "$O/mrblib_$g.c" $RB
     GEM_SRC="$GEM_SRC $O/mrblib_$g.c"
   fi
 done
 
 CFLAGS="-target wasm32-freestanding -O2 -fno-builtin-memset -matomics -mbulk-memory -Wall -Wno-unused-function"
-DEFS="-DMRBC_USE_MATH=0 -DMRBC_REQUIRE_32BIT_ALIGNMENT=1"
+DEFS="-DPICORB_VM_MRUBYC -DMAX_SYMBOLS_COUNT=2000 -include mrbgems/picoruby-psg/include/psg_vibe_config.h -DMRBC_USE_MATH=0 -DMRBC_REQUIRE_32BIT_ALIGNMENT=1"
 INC="-Iport/vibe -Iport/vibe/freestanding -I$MRUBYC/src -I$SDK/sdk/include -I$SDK/sdk/src $GEM_INC"
 
 echo "-- compiling mruby/c, port/vibe, the SDK"
 for f in $(ls "$MRUBYC"/src/*.c | grep -v '/rrt0\.c$') port/vibe/*.c $GEM_SRC "$O/main_rb.c" $SDK/sdk/src/vibe_sdk.c $SDK/sdk/src/vibe_font.c; do
-  "$ZIG" cc $CFLAGS $DEFS $INC -c -o "$O/$(basename "$f" .c).o" "$f"
+  case "$f" in "$PSG_UP"/*) obj="$O/psg_engine.o" ;; *) obj="$O/$(basename "$f" .c).o" ;; esac
+  "$ZIG" cc $CFLAGS $DEFS $INC -c -o "$obj" "$f"
 done
 
 echo "-- linking"

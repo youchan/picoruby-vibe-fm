@@ -12,11 +12,13 @@
  */
 #include "vibe.h"
 #include "vibe_gfx.h"
+#include "vibe_dsp.h"
 #include "mrubyc.h"
 #include "console.h"
 #include "sched.h"
 #include "pvf_vibe.h"
 #include "pvf_vocoder.h"
+#include "pvf_psg.h"
 
 VIBE_PARALLEL_AUDIO
 
@@ -24,7 +26,9 @@ VIBE_PARALLEL_AUDIO
 #define PVF_HEAP_SIZE (512 * 1024)
 #endif
 
-extern const uint8_t main_rb[];        /* app/main.rb, compiled by mrbc -Bmain_rb (scripts/build.sh) */
+extern const uint8_t main_rb[];
+extern const uint8_t pvf_mrblib_psg[];
+void mrbc_psg_init(mrbc_vm *vm);       /* picoruby-psg's mruby/c binding */        /* app/main.rb, compiled by mrbc -Bmain_rb (scripts/build.sh) */
 
 static uint8_t vm_heap[PVF_HEAP_SIZE] __attribute__((aligned(8)));
 static int vm_state = PVF_SCHED_READY;
@@ -41,6 +45,9 @@ void vibe_on_init(float sample_rate) {
   pvf_vibe_init(sample_rate);
   pvf_vocoder_init(sample_rate);
   pvf_vocoder_rb_init();
+  pvf_psg_init(sample_rate);
+  mrbc_psg_init(0);
+  mrbc_run_mrblib(pvf_mrblib_psg);
   if (mrbc_create_task(main_rb, 0) == NULL) {
     pvf_console_puts("PicoRuby: could not create the main task\n");
     vm_state = PVF_SCHED_DONE;
@@ -63,8 +70,16 @@ void vibe_on_event(const vibe_event *e) {
   run_vm();
 }
 
+static float psg_buf[VIBE_MAX_BLOCK];
+
+/* The audio flow: PSG (when Ruby started it) feeds the vocoder as its :psg carrier, or plays on its own. */
 void vibe_on_audio(const float *in, float *l, float *r, int n) {
-  pvf_vocoder_audio(in, l, r, n);
+  if (n > VIBE_MAX_BLOCK) n = VIBE_MAX_BLOCK;
+  int psg = pvf_psg_render(psg_buf, n);
+  int psg_carrier = psg && pvf_vocoder_carrier_ext();
+  pvf_vocoder_audio(in, psg_carrier ? psg_buf : 0, l, r, n);
+  if (psg && !psg_carrier)
+    for (int i = 0; i < n; i++) { l[i] = vd_tanh(l[i] + psg_buf[i] * 0.7f); r[i] = vd_tanh(r[i] + psg_buf[i] * 0.7f); }
 }
 
 void vibe_on_draw(uint16_t *fb) {

@@ -36,6 +36,7 @@ static void c_levels(mrbc_vm *vm, mrbc_value v[], int argc) {
   SET_RETURN(a);
 }
 
+static void c_synth_mode_p(mrbc_vm *vm, mrbc_value v[], int argc) { (void)argc; SET_BOOL_RETURN(pvf_vocoder_synth_mode()); }
 static void c_input_p(mrbc_vm *vm, mrbc_value v[], int argc) { (void)argc; SET_BOOL_RETURN(pvf_vocoder_input_on()); }
 
 /* Vocoder.start: switch the audio input on (IN 1; the browser asks the user) */
@@ -58,6 +59,7 @@ void pvf_vocoder_rb_init(void) {
   mrbc_define_method(0, m, "_bands", c_bands_set);
   mrbc_define_method(0, m, "levels", c_levels);
   mrbc_define_method(0, m, "input?", c_input_p);
+  mrbc_define_method(0, m, "synth_mode?", c_synth_mode_p);
   mrbc_define_method(0, m, "start", c_start);
   mrbc_define_method(0, m, "dropped", c_dropped);
   mrbc_run_mrblib(pvf_mrblib_vocoder);

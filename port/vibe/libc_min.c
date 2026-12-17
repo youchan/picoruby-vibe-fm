@@ -341,3 +341,60 @@ int sprintf(char *s, const char *fmt, ...) {
   va_end(ap);
   return r;
 }
+
+/* ---- math.h: the little the gems need (picoruby-psg's tuning: pow), in double, no libm ---- */
+
+#include "math.h"
+
+double fabs(double x) { return __builtin_fabs(x); }
+double floor(double x) { return __builtin_floor(x); }
+double ceil(double x) { return __builtin_ceil(x); }
+double trunc(double x) { return __builtin_trunc(x); }
+double sqrt(double x) { return __builtin_sqrt(x); }
+double round(double x) { return x < 0 ? -__builtin_floor(-x + 0.5) : __builtin_floor(x + 0.5); }
+
+#define LN2_D 0.69314718055994530942
+
+double exp(double x) {                     /* 2^k * e^r, |r| <= ln2/2, Taylor to r^13 */
+  if (x > 709) return __builtin_inf();
+  if (x < -745) return 0;
+  double kd = __builtin_floor(x / LN2_D + 0.5);
+  double r = x - kd * LN2_D, term = 1, sum = 1;
+  for (int i = 1; i <= 13; i++) { term *= r / i; sum += term; }
+  union { double d; uint64_t u; } s = { 1.0 };
+  int k = (int)kd;
+  while (k > 1000) { sum *= 0x1p1000; k -= 1000; }
+  while (k < -1000) { sum *= 0x1p-1000; k += 1000; }
+  s.u = (uint64_t)(k + 1023) << 52;
+  return sum * s.d;
+}
+
+double log(double x) {                     /* x = m * 2^e, m in [sqrt(1/2), sqrt(2)): 2 atanh((m-1)/(m+1)) */
+  if (x < 0 || __builtin_isnan(x)) return __builtin_nan("");
+  if (x == 0) return -__builtin_inf();
+  if (__builtin_isinf(x)) return x;
+  union { double d; uint64_t u; } v = { x };
+  int e = (int)((v.u >> 52) & 0x7FF) - 1023;
+  if (e == -1023) { v.d = x * 0x1p52; e = (int)((v.u >> 52) & 0x7FF) - 1023 - 52; }   /* subnormal */
+  v.u = (v.u & 0x000FFFFFFFFFFFFFull) | 0x3FF0000000000000ull;
+  double m = v.d;
+  if (m > 1.41421356237309504880) { m *= 0.5; e++; }
+  double z = (m - 1) / (m + 1), z2 = z * z, term = z, sum = 0;
+  for (int i = 1; i < 40; i += 2) { sum += term / i; term *= z2; }
+  return 2 * sum + e * LN2_D;
+}
+
+double log2(double x) { return log(x) * 1.44269504088896340736; }
+double log10(double x) { return log(x) * 0.43429448190325182765; }
+
+double pow(double x, double y) {
+  if (y == 0) return 1;
+  if (x == 0) return y > 0 ? 0 : __builtin_inf();
+  if (x < 0) {                               /* only integer powers of a negative number */
+    double yi = __builtin_trunc(y);
+    if (yi != y) return __builtin_nan("");
+    double r = exp(y * log(-x));
+    return ((long long)yi & 1) ? -r : r;
+  }
+  return exp(y * log(x));
+}
