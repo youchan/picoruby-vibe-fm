@@ -1,3 +1,7 @@
 puts "Hello from PicoRuby"
-puts "RUBY_ENGINE: #{RUBY_ENGINE rescue 'mruby/c'}"
-3.times { |i| puts "count #{i}" }
+n = 0
+loop do
+  puts "tick #{n}"
+  n += 1
+  sleep 1
+end

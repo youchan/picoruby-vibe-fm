@@ -7,12 +7,14 @@
  * vibe_on_audio. What Ruby prints (mrbc_hal_write, port/vibe/hal.c) goes to a small text console drawn
  * on the screen.
  *
- * Milestone 1: app/main.rb runs once to completion on the first frame.
+ * The VM runs in slices (port/vibe/sched.c) from vibe_on_event and vibe_on_draw, so it keeps going when the
+ * host never draws (the plugin with its window closed) and the control flow always returns promptly.
  */
 #include "vibe.h"
 #include "vibe_gfx.h"
 #include "mrubyc.h"
 #include "console.h"
+#include "sched.h"
 
 VIBE_PARALLEL_AUDIO
 
@@ -23,19 +25,32 @@ VIBE_PARALLEL_AUDIO
 extern const uint8_t main_rb[];        /* app/main.rb, compiled by mrbc -Bmain_rb (scripts/build.sh) */
 
 static uint8_t vm_heap[PVF_HEAP_SIZE] __attribute__((aligned(8)));
-static int vm_state;                   /* 0 not started, 1 running, 2 finished */
+static int vm_state = PVF_SCHED_READY;
+static float sr = 48000.0f;
+static unsigned draws;
+
+#define PVF_SLICE_OPS 20000            /* per control-flow call: at most this many opcodes ... */
+#define PVF_SLICE_MS 2.0f              /* ... or this much audio-timeline time */
 
 void vibe_on_init(float sample_rate) {
-  (void)sample_rate;
   mrbc_init(vm_heap, sizeof vm_heap);
   if (mrbc_create_task(main_rb, 0) == NULL) {
     pvf_console_puts("PicoRuby: could not create the main task\n");
-    vm_state = 2;
+    vm_state = PVF_SCHED_DONE;
   }
+  sr = sample_rate;
+  pvf_sched_init(sample_rate);
   vibe_log("picoruby-vibe-fm started");
 }
 
-void vibe_on_event(const vibe_event *e) { (void)e; }
+static void run_vm(void) {
+  if (vm_state != PVF_SCHED_DONE) vm_state = pvf_run_slice(PVF_SLICE_OPS, PVF_SLICE_MS);
+}
+
+void vibe_on_event(const vibe_event *e) {
+  (void)e;
+  run_vm();
+}
 
 void vibe_on_audio(const float *in, float *l, float *r, int n) {
   (void)in;
@@ -44,12 +59,18 @@ void vibe_on_audio(const float *in, float *l, float *r, int n) {
 
 void vibe_on_draw(uint16_t *fb) {
   (void)fb;
-  if (vm_state == 0) {
-    vm_state = 1;
-    mrbc_run();                        /* MRBC_SCHEDULER_EXIT: returns once every task has finished */
-    vm_state = 2;
-  }
+  run_vm();
   vg_clear(0x0B1220);
   vg_text("PicoRuby", 12, 8, VG_MED, 0xCC342D, VG_LEFT);
+  {                                    /* status: the timeline, the VM's state, a draw counter (the UI is alive) */
+    static const char *const st[] = { "done", "waiting", "running" };
+    char buf[64], num[16];
+    int n = 0;
+    const char *parts[] = { vg_ftoa((float)vibe_frames() / sr, 1, num), " s  ", st[vm_state], "  #" };
+    for (int i = 0; i < 4; i++) for (const char *p = parts[i]; *p && n < 40; p++) buf[n++] = *p;
+    for (const char *p = vg_itoa((int)(++draws & 0xFFFFF), num); *p && n < 60; p++) buf[n++] = *p;
+    buf[n] = 0;
+    vg_text(buf, 468, 10, VG_SMALL, 0x8A93A6, VG_RIGHT);
+  }
   pvf_console_draw(12, 36);
 }

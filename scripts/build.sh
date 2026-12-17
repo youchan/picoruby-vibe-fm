@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT - Copyright (c) 2026 youchan. picoruby-vibe-fm.
 # Builds PicoRuby (the mruby/c VM) + app/ as one VIBE FM firmware for wasm32-freestanding:
 #
-#   sh scripts/build.sh      ->  build/picoruby-vibe-fm.wasm (+ .json, .zip)
+#   sh scripts/build.sh [main.rb]   ->  build/picoruby-vibe-fm.wasm (+ .json, .zip); main.rb defaults to app/main.rb
 #
 # Needs Zig 0.13.0 (`zig` on PATH, ZIG=..., or pip's ziglang via scripts/zig) and Ruby (mruby/c's
 # autogen headers, and a host mrbc built from vendor/picoruby on first use).
@@ -31,15 +31,16 @@ if [ ! -f "$MRUBYC/src/_autogen_builtin_symbol.h" ]; then
 fi
 
 O=build/obj; rm -rf "$O"; mkdir -p "$O"
-echo "-- compiling app/main.rb"
-"$MRBC" -Bmain_rb -o "$O/main_rb.c" app/main.rb
+MAIN_RB="${1:-app/main.rb}"
+echo "-- compiling $MAIN_RB"
+"$MRBC" -Bmain_rb -o "$O/main_rb.c" "$MAIN_RB"
 
 CFLAGS="-target wasm32-freestanding -O2 -fno-builtin-memset -matomics -mbulk-memory -Wall -Wno-unused-function"
-DEFS="-DMRBC_NO_TIMER -DMRBC_SCHEDULER_EXIT=1 -DMRBC_USE_MATH=0 -DMRBC_REQUIRE_32BIT_ALIGNMENT=1"
+DEFS="-DMRBC_USE_MATH=0 -DMRBC_REQUIRE_32BIT_ALIGNMENT=1"
 INC="-Iport/vibe -Iport/vibe/freestanding -I$MRUBYC/src -I$SDK/sdk/include -I$SDK/sdk/src"
 
 echo "-- compiling mruby/c, port/vibe, the SDK"
-for f in "$MRUBYC"/src/*.c port/vibe/*.c "$O/main_rb.c" $SDK/sdk/src/vibe_sdk.c $SDK/sdk/src/vibe_font.c; do
+for f in $(ls "$MRUBYC"/src/*.c | grep -v '/rrt0\.c$') port/vibe/*.c "$O/main_rb.c" $SDK/sdk/src/vibe_sdk.c $SDK/sdk/src/vibe_font.c; do
   "$ZIG" cc $CFLAGS $DEFS $INC -c -o "$O/$(basename "$f" .c).o" "$f"
 done
 
