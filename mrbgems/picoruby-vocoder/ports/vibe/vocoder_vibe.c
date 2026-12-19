@@ -4,7 +4,7 @@
  * Vibe::Input[1]), input 1 = the carrier (a Synth, PSG::Source, Vibe::Input[2] with an external synth, a Mixer of
  * several). Up to 2 of them.
  *
- * The fallback (synth mode): when the host gives no audio input at all (the input switched off – a browser before
+ * The fallback (synth mode, off unless Vocoder#fallback = true): when the host gives no audio input at all (the input switched off – a browser before
  * "Audio input", a plugin without a sidechain) for 2 s, the carrier itself fades in through a 2.8 kHz low-pass, so the
  * keys still sound. While an input is there the carrier is never heard directly – a real vocoder's behaviour: only
  * the vocoded sound (and the voice's highs, hf) come out, silence between words stays silence.
@@ -43,7 +43,7 @@ static void setup(voc *v, float sr) {
   vocoder_init(&v->vc, sr, 16);
   vocoder_params_default(&v->vp);
   vocoder_set_params(&v->vc, &v->vp);
-  v->level = 2.0f; v->fallback = 1; v->in_pow = 0; v->fb_amt = 0;
+  v->level = 2.0f; v->fallback = 0; v->in_pow = 0; v->fb_amt = 0;   /* fallback: opt-in (Vocoder#fallback = true) */
   v->quiet = (uint32_t)(FB_GRACE_S * sr); /* no input yet: synth mode from the start */
   v->pow_coef = 1.0f - vd_coef(0.05f, sr);
   v->fb_coef = 1.0f - vd_coef(0.08f, sr);
@@ -116,6 +116,6 @@ int pvf_vocoder_levels(int inst, float *out, int max) {
 int pvf_vocoder_synth_mode(int inst) { return inst >= 0 && inst < INSTANCES ? synth_mode[inst] : 0; }
 
 void pvf_vocoder_init(float sample_rate) {
-  for (int i = 0; i < INSTANCES; i++) { setup(&V[i], sample_rate); lv_bands[i] = V[i].vc.num_bands; synth_mode[i] = 1; }
+  for (int i = 0; i < INSTANCES; i++) { setup(&V[i], sample_rate); lv_bands[i] = V[i].vc.num_bands; synth_mode[i] = 0; }
   pvf_audio_register(&vocoder_type);
 }

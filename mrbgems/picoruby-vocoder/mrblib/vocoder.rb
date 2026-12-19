@@ -11,7 +11,7 @@
 #   voc.hf = 0.25                         # the voice's highs (s, t, f) mixed in
 #   voc.freeze = true                     # hold the spectrum
 #   voc.level = 2.0                       # output gain
-#   voc.fallback = true                   # no audio input at all (2 s): the carrier plays itself (synth mode)
+#   voc.fallback = true                   # opt-in: no audio input at all (2 s): the carrier plays itself
 #   voc.levels                            # => [0.0..1.0] per band, for drawing
 #   voc.synth_mode?
 class Vocoder < Vibe::Node

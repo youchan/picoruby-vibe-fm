@@ -19,42 +19,41 @@ The demo app is a vocoder: sing or talk into IN 1 and play the keys.
 
 ## Playing the demo
 
-| Control | What it does |
-|---|---|
-| Keys / MIDI ch 1 / DAW notes | play the carrier |
-| MIDI ch 2 | the PSG on its own mixer channel |
-| Encoder 1 | formant shift (0.5–2.0) |
-| Encoder 2 | release (10–500 ms) |
-| Encoder 3 | dry / wet |
-| Encoder 4 | bands (4–20) |
-| Pads 1–3 | carrier: the synth with a saw, square or triangle wave |
-| Pad 4 | carrier: the PSG |
-| Pad 5 | carrier: an external synth – the keys go out of MIDI OUT ch 1, its sound comes back on IN 2 |
-| Pad 6 | freeze the spectrum |
-| HOME | the overview of the controls (HOME again or RETURN closes it) |
+The six keys right of ENTER (K1–K6, or a tap on the tab row) choose the page. K1–K4 choose what sounds; K5 and K6 are
+settings pages (what sounded keeps sounding).
+
+| Key | Page | Keys play | Encoders 1–4 | Pads |
+|---|---|---|---|---|
+| K1 | **VOCODER** | the carrier, shaped by your voice on IN 1 – silent while you don't sing | formant, release, dry/wet, bands | 6: freeze |
+| K2 | **SYNTH** | the synth alone | cutoff, resonance, attack, release | 1–5: saw, square, triangle, sine, noise |
+| K3 | **PSG** | the PSG alone (3 voices) | 1: volume | 1–4: square, triangle, saw, inverse saw |
+| K4 | **EXT** | an external synth over MIDI OUT ch 1; its sound on IN 2 is the carrier | as K1 | 6: freeze |
+| K5 | CARRIER | – | – | 1–3: K1's carrier: synth, PSG, IN 2 |
+| K6 | MIX | – | VOCODER, SYNTH, PSG levels, master | – |
+
+HOME shows the open page's controls. The values are DAW parameters, and so is the mode (`mode`: 0 VOCODER, 1 SYNTH,
+2 PSG, 3 EXT) and the mixer (`mix_<n>_level` ...).
+
+- **A microphone on IN 1:** the firmware asks for the audio input when it starts. In the browser press "Audio input"
+  and allow the microphone (use headphones; the window must be at least 1100 px wide for the button); in VIBE FM VST
+  IN 1 is the instrument's sidechain input; on the VIBE plug a mic into IN 1 (the demo sets it to mic level:
+  `Vibe::Input[1].mode = :mic`).
+- **VOCODER is a vocoder only:** as on a real one, the carrier is never heard on its own – no voice, no sound. To hear
+  the synth or the PSG, choose K2 or K3.
+
+| VOCODER | SYNTH | MIX |
+|---|---|---|
+| ![VOCODER](docs/img/mode-vocoder.png) | ![SYNTH](docs/img/mode-synth.png) | ![MIX](docs/img/mode-mix.png) |
 
 The audio graph of the demo (all wired in `app/main.rb`):
 
 ```
 IN 1 (voice) ──┐
 carrier ───────┴─> Vocoder ──┐
-MIDI ch 2 ───────> PSG ──────┴─> Mixer (DAW mixer parameters) ──> OUT
-carrier = Synth (keys) | PSG (keys) | IN 2 (keys -> MIDI OUT -> external synth)
+Synth ───────────────────────┼─> Mixer (one channel on at a time) ──> OUT
+PSG ─────────────────────────┘
+carrier = Synth | PSG | IN 2 (the keys -> MIDI OUT -> an external synth)
 ```
-
-- **A microphone on IN 1:** the firmware asks for the audio input when it starts (the browser asks for permission).
-  On the VIBE, plug a mic into IN 1 (the demo sets IN 1 to mic level: `Vibe::Input[1].mode = :mic`; `:line` for a
-  line-level source). In the browser press "Audio input" and allow the microphone (use headphones); in VIBE FM VST
-  IN 1 is the instrument's sidechain input. The display shows
-  `IN 1: vocoder` and the 16-band spectrum of your voice.
-- **NO INPUT: synth mode:** while the host gives no audio input at all (the browser before "Audio input", a plugin
-  without a sidechain) the keys play the carrier itself through a gentle low-pass, so the firmware always sounds.
-  With an input on, only the vocoded sound comes out – as on a real vocoder, the carrier alone is never heard.
-- The four values are DAW parameters (`formant`, `release`, `dry_wet`, `bands`): automate or map them.
-
-| Synth mode | HOME |
-|---|---|
-| ![No input](docs/img/synth-mode.png) | ![HOME overview](docs/img/home.png) |
 
 ## Ruby API
 
@@ -146,7 +145,8 @@ psg = PSG::Source.new                    # PicoRuby's PSG engine; psg.driver is 
 Vibe::Input[1].mode = :mic              # :line, :mic, :guitar (the VIBE's input stage)
 voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)   # carrier: any node – Vibe::Input[2], a Mixer ...
 voc.bands = 16; voc.formant = 1.2; voc.attack = 5; voc.release = 80; voc.dry_wet = 1.0; voc.hf = 0.25
-voc.freeze = true; voc.level = 2.0; voc.fallback = true   # synth mode only while there is no audio input
+voc.freeze = true; voc.level = 2.0
+voc.fallback = true                     # opt-in: without any audio input the carrier plays itself
 voc.levels; voc.synth_mode?
 mix = Mixer.new(daw: true)               # daw: the channels are the DAW's mixer parameters (mix_<n>_level ...)
 ch = mix.add(voc, level: 1.0, pan: 0.0, name: "VOCODER")
@@ -247,15 +247,15 @@ MIDI の送受信(クロック、SysEx、トランスポート)、全ボタン�
 
 ### デモの遊び方
 
-- IN 1 にマイクをつないで、歌うかしゃべりながら鍵盤を弾くとボコーダーになります(起動時に入力を要求します。
-  ブラウザーでは許可を求められます)。
-- オーディオ入力そのものがない(ブラウザで「Audio input」を押す前など)ときは「NO INPUT: synth mode」になり、鍵盤でキャリアの
-  シンセがそのまま鳴ります。声が入るとボコーダーに戻ります。
-- エンコーダー 1〜4: フォルマント / リリース / ドライ・ウェット / バンド数(すべて DAW パラメーター)。
-  パッド 1〜3: キャリアのシンセ(ノコギリ波・矩形波・三角波)、パッド 4: PSG、パッド 5: 外部シンセ(鍵盤を MIDI OUT
-  ch1 に出し、IN 2 に戻ってきた音をキャリアにする)、パッド 6: フリーズ。MIDI ch2 は PSG 単独。HOME: 操作の一覧。
-- 音の流れ(オーディオグラフ)は Ruby で組んでいます: シンセ・PSG・ボコーダー・ミキサーがノードで、
-  `MIDI.route` (MIDoRI と同じ書き方)で MIDI をノードや MIDI OUT につなぎます。
+- ENTER の右の6つのキー(K1〜K6、画面のタブをタップしてもOK)でページを切り替えます。K1〜K4 は鳴らすモード、K5・K6 は設定ページです。
+  - K1 VOCODER: IN 1 の声でキャリアを変調(声がなければ無音。本物のボコーダーと同じ)
+  - K2 SYNTH: シンセ単体。パッド1〜5で波形、ノブでカットオフ・レゾナンス・アタック・リリース
+  - K3 PSG: PSG 単体。パッド1〜4で音色、ノブ1で音量
+  - K4 EXT: 鍵盤を MIDI OUT ch1 に出し、IN 2 に戻ってきた外部シンセの音をキャリアにする
+  - K5 CARRIER: K1 のキャリア(シンセ / PSG / IN 2)を選ぶ
+  - K6 MIX: VOCODER / SYNTH / PSG とマスターの音量
+- HOME で今のページの操作一覧。値とモードは DAW パラメーターにもなっています。
+- マイク: ブラウザでは「Audio input」を押して許可(ヘッドホン推奨、ウィンドウ幅 1100px 以上)、VIBE FM VST ではサイドチェーン入力、実機では IN 1。
 
 ### ビルド
 
