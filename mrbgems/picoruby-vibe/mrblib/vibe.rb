@@ -8,6 +8,8 @@
 #   Vibe.on_button { |button, down| }      # Vibe::Button::F1 .. ; down is true / false
 #   Vibe.on_param { |index, value| }       # the DAW moved a parameter
 #   Vibe.on_frame { }                      # once per drawn frame: Screen.clear, draw; shown when it returns
+#   Vibe.on_touch { |phase, x, y| }        # :down / :move / :up, display pixels
+#   Vibe.on_focus { |id, value| }          # FOCUS: a focus_button pressed (value nil) or a focus_value changed
 #   cutoff = Vibe.param(:cutoff, "Cutoff", 0.0, 1.0, 0.5)   # before Vibe.run; read with cutoff.value
 #   Vibe.controls("TITLE", [["KEYS", "what they do"], ...])  # HOME shows it (vg_controls)
 #   Vibe.run                               # dispatches events forever (call it last)
@@ -22,6 +24,8 @@ module Vibe
   EV_PARAM = 10
   EV_SYSEX = 14
   EV_TOUCH = 16
+  EV_FOCUS = 100
+  TOUCH = [:down, :move, :up]
   EV_TRANSPORT = 8
 
   module Button
@@ -43,6 +47,7 @@ module Vibe
   $vibe_frame = nil
   $vibe_midi = nil
   $vibe_touch = nil
+  $vibe_focus = nil
 
   def self.on_note(&block)
     $vibe_note = block
@@ -76,6 +81,10 @@ module Vibe
 
   def self.on_midi(&block)
     $vibe_midi = block
+  end
+
+  def self.on_focus(&block)
+    $vibe_focus = block
   end
 
   def self.on_touch(&block)
@@ -117,7 +126,12 @@ module Vibe
         $vibe_tempo.call(value) if $vibe_tempo
       end
     when EV_TOUCH
-      $vibe_touch.call(id, ev[3]) if $vibe_touch
+      if $vibe_touch
+        pos = ev[3].to_i
+        $vibe_touch.call(TOUCH[id] || id, pos % 512, pos / 512)
+      end
+    when EV_FOCUS
+      $vibe_focus.call(id, down ? nil : value) if $vibe_focus
     end
   end
 
@@ -206,12 +220,22 @@ module Vibe
     FONTS = { small: 0, bold: 1, med: 2, big: 3, huge: 4 }
     ALIGN = { left: 0, center: 1, right: 2 }
 
+    def self.font(f)
+      f.is_a?(Integer) ? f : (FONTS[f] || 0)
+    end
+
+    # starts a new picture (each frame draws the whole picture)
     def self.clear(rgb = 0x0B1220)
       _clear(rgb)
     end
 
     def self.rect(x, y, w, h, rgb)
       _shape(1, x, y, w, h, 0, rgb)
+    end
+
+    # a rectangle over what is there, alpha 0.0..1.0
+    def self.rect_a(x, y, w, h, rgb, alpha)
+      _shape(7, x, y, w, h, 0, rgb, alpha.to_f)
     end
 
     def self.round(x, y, w, h, r, rgb)
@@ -223,7 +247,7 @@ module Vibe
     end
 
     def self.line(x0, y0, x1, y1, rgb, width = 1)
-      _shape(4, x0, y0, x1, y1, width, rgb)
+      _shape(4, x0, y0, x1, y1, 0, rgb, width.to_f)
     end
 
     def self.circle(x, y, r, rgb)
@@ -232,7 +256,74 @@ module Vibe
 
     # font: :small, :bold, :med, :big, :huge; align: :left, :center, :right. Returns the width.
     def self.text(str, x, y, font = :small, rgb = 0xE6EAF2, align = :left)
-      _text(str.to_s, x, y, FONTS[font] || 0, rgb, ALIGN[align] || 0)
+      _text(str.to_s, x, y, self.font(font), rgb, ALIGN[align] || 0)
+    end
+
+    def self.text_width(str, font = :small)
+      _text_width(str.to_s, self.font(font))
+    end
+
+    def self.font_height(font = :small)
+      _font_height(self.font(font))
+    end
+
+    # bitmaps from a String: RGB565 (2 bytes a pixel, little-endian, row by row) ...
+    def self.bitmap(x, y, w, h, data)
+      _bitmap(x, y, w, h, data, 16)
+    end
+
+    # ... or 1 bit a pixel (rows of (w + 7) / 8 bytes, MSB first): 1 = fg, 0 = bg (nil: see-through)
+    def self.bitmap1(x, y, w, h, data, fg = 0xFFFFFF, bg = nil)
+      _bitmap(x, y, w, h, data, 1, fg, bg || -1)
+    end
+
+    # FOCUS (DATA + ENTER reach what is drawn; README "SDK 10"): call between focus_begin and focus_end, every frame.
+    # A button pressed with ENTER, or a value DATA changed, comes to Vibe.on_focus { |id, value| } (value nil = pressed).
+    def self.focus_begin;                              _focus(11);                          end
+    def self.focus_button(id, x, y, w, h);             _focus(12, id, x, y, w, h);          end
+    def self.focus_value(id, x, y, w, h, value, min = 0.0, max = 1.0, step = 0.01)
+      _focus(13, id, x, y, w, h, value.to_f, min.to_f, max.to_f, step.to_f)
+    end
+    def self.focus_knob(knob, x, y, w, h);             _focus(14, KNOB_IDS[knob] || knob, x, y, w, h); end
+    def self.focus_key(button, x, y, w, h);            _focus(15, button, x, y, w, h);      end
+    def self.focus_end(rgb = 0xFF8A1F);                _focus(16, rgb);                     end
+  end
+
+  module Focus
+    ALWAYS = 0
+    ON_HOLD = 1
+  end
+
+  module Color
+    def self.rgb(r, g, b)
+      ((r.to_i & 255) << 16) | ((g.to_i & 255) << 8) | (b.to_i & 255)
+    end
+
+    # h 0..360, s and v 0.0..1.0
+    def self.hsv(h, s, v)
+      h = h.to_f
+      h -= 360 while h >= 360
+      h += 360 while h < 0
+      c = v * s
+      hh = h / 60.0
+      m2 = hh - 2 * (hh / 2).to_i
+      x = c * (1 - (m2 - 1).abs)
+      r, g, b = case hh.to_i
+                when 0 then [c, x, 0]
+                when 1 then [x, c, 0]
+                when 2 then [0, c, x]
+                when 3 then [0, x, c]
+                when 4 then [x, 0, c]
+                else [c, 0, x]
+                end
+      m = v - c
+      rgb(((r + m) * 255).to_i, ((g + m) * 255).to_i, ((b + m) * 255).to_i)
+    end
+
+    # an RGB565 pixel as the 2 bytes Screen.bitmap wants
+    def self.rgb565(rgb)
+      v = ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F)
+      (v & 255).chr + (v >> 8).chr
     end
   end
 end

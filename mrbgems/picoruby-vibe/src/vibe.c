@@ -7,8 +7,7 @@
  *
  *   events   vibe_on_event -> pvf_vibe_event() -> a ring -> Vibe._poll in Ruby (Vibe.run dispatches them)
  *   waiting  Vibe._wait suspends the Ruby task until an event or the next frame (pvf_vibe_frame) arrives
- *   display  Ruby records draw commands (Vibe::Screen) into a back list; Screen.show swaps it to the front,
- *            and vibe_on_draw replays the front list every frame (pvf_vibe_draw)
+ *   display  src/vibe_screen.c: a display list Ruby records and vibe_on_draw replays (pvf_vibe_draw)
  *   params   Vibe.param declares DAW parameters while the app boots (inside vibe_on_init), then
  *            pvf_vibe_boot_done() hands the list to vibe_params()
  */
@@ -107,96 +106,6 @@ static void c_led_ring(mrbc_vm *vm, mrbc_value v[], int argc) {
 static void c_label(mrbc_vm *vm, mrbc_value v[], int argc) {
   vibe_label(MRBC_ARG_I(1), MRBC_ARG_S(2, ""));
   SET_NIL_RETURN();
-}
-
-/* ---- display list ---- */
-
-enum { DC_CLEAR, DC_RECT, DC_ROUND, DC_FRAME, DC_LINE, DC_CIRCLE, DC_TEXT };
-typedef struct { uint8_t op, font, align; int16_t a, b, c, d, e; uint32_t rgb; uint16_t str; } pvf_dc;
-
-#define DL_CMDS 512
-#define DL_TEXT 8192
-typedef struct { pvf_dc cmd[DL_CMDS]; char text[DL_TEXT]; int ncmd, ntext; } pvf_dl;
-static pvf_dl dl[2];
-static int dl_front = -1, dl_back;      /* -1: Ruby has drawn nothing yet (the console shows) */
-static int show_console;
-
-static pvf_dc *dc_add(int op) {
-  pvf_dl *b = &dl[dl_back];
-  if (b->ncmd >= DL_CMDS) return NULL;
-  pvf_dc *c = &b->cmd[b->ncmd++];
-  memset(c, 0, sizeof *c);
-  c->op = (uint8_t)op;
-  return c;
-}
-
-/* Screen._clear(rgb): starts a new picture */
-static void c_scr_clear(mrbc_vm *vm, mrbc_value v[], int argc) {
-  pvf_dl *b = &dl[dl_back];
-  b->ncmd = 0; b->ntext = 0;
-  pvf_dc *c = dc_add(DC_CLEAR);
-  if (c) c->rgb = (uint32_t)MRBC_ARG_I(1, 0);
-  SET_NIL_RETURN();
-}
-
-/* Screen._shape(op, a, b, c, d, e, rgb) */
-static void c_scr_shape(mrbc_vm *vm, mrbc_value v[], int argc) {
-  pvf_dc *c = dc_add(MRBC_ARG_I(1));
-  if (c) {
-    c->a = (int16_t)MRBC_ARG_I(2); c->b = (int16_t)MRBC_ARG_I(3); c->c = (int16_t)MRBC_ARG_I(4);
-    c->d = (int16_t)MRBC_ARG_I(5); c->e = (int16_t)MRBC_ARG_I(6); c->rgb = (uint32_t)MRBC_ARG_I(7);
-  }
-  SET_NIL_RETURN();
-}
-
-/* Screen._text(str, x, y, font, rgb, align) -> width */
-static void c_scr_text(mrbc_vm *vm, mrbc_value v[], int argc) {
-  const char *s = MRBC_ARG_S(1, "");
-  int font = MRBC_ARG_I(4, VG_SMALL);
-  pvf_dl *b = &dl[dl_back];
-  int n = (int)strlen(s);
-  if (b->ntext + n + 1 <= DL_TEXT) {
-    pvf_dc *c = dc_add(DC_TEXT);
-    if (c) {
-      memcpy(b->text + b->ntext, s, (size_t)n + 1);
-      c->str = (uint16_t)b->ntext; b->ntext += n + 1;
-      c->a = (int16_t)MRBC_ARG_I(2); c->b = (int16_t)MRBC_ARG_I(3);
-      c->font = (uint8_t)font; c->rgb = (uint32_t)MRBC_ARG_I(5, 0xE6EAF2); c->align = (uint8_t)MRBC_ARG_I(6, VG_LEFT);
-    }
-  }
-  SET_INT_RETURN(vg_text_width(s, font));
-}
-
-/* Screen.show: the picture drawn since Screen.clear goes on the display */
-static void c_scr_show(mrbc_vm *vm, mrbc_value v[], int argc) {
-  (void)argc;
-  dl_front = dl_back;
-  dl_back ^= 1;
-  dl[dl_back] = dl[dl_front];     /* the next picture starts as a copy: drawing more without clear adds to it */
-  SET_NIL_RETURN();
-}
-
-static void c_scr_console(mrbc_vm *vm, mrbc_value v[], int argc) {
-  show_console = MRBC_ARG_B(1);
-  SET_NIL_RETURN();
-}
-
-int pvf_vibe_draw(void) {
-  if (dl_front < 0) return 0;
-  pvf_dl *f = &dl[dl_front];
-  for (int i = 0; i < f->ncmd; i++) {
-    pvf_dc *c = &f->cmd[i];
-    switch (c->op) {
-    case DC_CLEAR:  vg_clear(c->rgb); break;
-    case DC_RECT:   vg_rect(c->a, c->b, c->c, c->d, c->rgb); break;
-    case DC_ROUND:  vg_round(c->a, c->b, c->c, c->d, c->e, c->rgb); break;
-    case DC_FRAME:  vg_frame(c->a, c->b, c->c, c->d, c->e, c->rgb); break;
-    case DC_LINE:   vg_line(c->a, c->b, c->c, c->d, c->e > 0 ? c->e : 1, c->rgb); break;
-    case DC_CIRCLE: vg_circle(c->a, c->b, c->c, c->rgb); break;
-    case DC_TEXT:   vg_text(f->text + c->str, c->a, c->b, c->font, c->rgb, c->align); break;
-    }
-  }
-  return show_console ? 2 : 1;
 }
 
 /* ---- parameters (declared while booting) ---- */
@@ -356,12 +265,7 @@ void pvf_vibe_init(float sample_rate) {
   mrbc_define_method(0, m, "_param_def", c_param_def);
   mrbc_define_method(0, m, "_param_get", c_param_get);
   mrbc_define_method(0, m, "_param_set", c_param_set);
-  mrbc_class *s = mrbc_define_module_under(0, m, "Screen");
-  mrbc_define_method(0, s, "_clear", c_scr_clear);
-  mrbc_define_method(0, s, "_shape", c_scr_shape);
-  mrbc_define_method(0, s, "_text", c_scr_text);
-  mrbc_define_method(0, s, "show", c_scr_show);
-  mrbc_define_method(0, s, "console=", c_scr_console);
+  pvf_vibe_screen_init(m);
   pvf_vibe_midi_init(m);
   mrbc_run_mrblib(pvf_mrblib_vibe);
 }
