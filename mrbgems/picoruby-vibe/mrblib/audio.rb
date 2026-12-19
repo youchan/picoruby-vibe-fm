@@ -3,7 +3,7 @@
 # The audio graph for require "vibe": nodes (Synth, PSG::Source, Vocoder, Mixer, the inputs) wired from Ruby, run in
 # the audio flow. Up to 16 nodes.
 #
-#   mic   = Vibe::Input[1]                 # IN 1 (Vibe::Input[2]: IN 2)
+#   mic   = Vibe::Input[1]                 # IN 1 (Vibe::Input[2]: IN 2); mic.mode = :mic / :line / :guitar
 #   synth = Synth.new
 #   voc   = Vocoder.new(modulator: mic, carrier: synth)
 #   mix   = Mixer.new
@@ -52,8 +52,21 @@ module Vibe
   end
 
   class InputNode < Node
+    MODES = { line: 0, mic: 1, guitar: 2 }
+    attr_reader :mode
+
     def initialize(n)
       @index = Vibe::Audio._input(n)
+      @n = n
+      @mode = :line
+    end
+
+    # what the jack expects: :line, :mic or :guitar (Hi-Z) – the VIBE's input stage (a host without one ignores it)
+    def mode=(m)
+      id = MODES[m]
+      raise ArgumentError, "Vibe::Input mode: :line, :mic or :guitar" unless id
+      @mode = m
+      Vibe._input_mode(@n - 1, id)
     end
   end
 

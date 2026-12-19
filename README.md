@@ -43,7 +43,9 @@ carrier = Synth (keys) | PSG (keys) | IN 2 (keys -> MIDI OUT -> external synth)
 ```
 
 - **A microphone on IN 1:** the firmware asks for the audio input when it starts (the browser asks for permission).
-  On the VIBE, plug a mic into IN 1 (`vibe_input_mode` mic, or a line-level source). The display shows
+  On the VIBE, plug a mic into IN 1 (the demo sets IN 1 to mic level: `Vibe::Input[1].mode = :mic`; `:line` for a
+  line-level source). In the browser press "Audio input" and allow the microphone (use headphones); in VIBE FM VST
+  IN 1 is the instrument's sidechain input. The display shows
   `IN 1: vocoder` and the 16-band spectrum of your voice.
 - **NO INPUT: synth mode:** with no voice on IN 1 (off, or quieter than about −40 dB for 300 ms) the keys play the
   carrier itself through a gentle low-pass, so the firmware always sounds. A voice brings the vocoder back.
@@ -140,6 +142,7 @@ synth = Synth.new(wave: :saw)            # :saw :square :triangle :sine :noise; 
 synth.attack = 0.01; synth.decay = 0.2; synth.sustain = 0.7; synth.release = 0.3
 synth.cutoff = 3000; synth.resonance = 1.2; synth.detune = 8; synth.level = 0.3
 psg = PSG::Source.new                    # PicoRuby's PSG engine; psg.driver is the PSG::Driver
+Vibe::Input[1].mode = :mic              # :line, :mic, :guitar (the VIBE's input stage)
 voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)   # carrier: any node – Vibe::Input[2], a Mixer ...
 voc.bands = 16; voc.formant = 1.2; voc.attack = 5; voc.release = 80; voc.dry_wet = 1.0; voc.hf = 0.25
 voc.freeze = true; voc.level = 2.0; voc.fallback = true   # synth mode without a voice (only the modulator decides)

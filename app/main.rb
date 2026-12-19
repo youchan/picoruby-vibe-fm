@@ -21,6 +21,7 @@ synth = Synth.new(wave: :saw)
 synth.cutoff = 6000
 synth.release = 0.2
 psg = PSG::Source.new
+Vibe::Input[1].mode = :mic             # a microphone on IN 1 (:line for a line-level source)
 voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)
 voc.bands = 16
 

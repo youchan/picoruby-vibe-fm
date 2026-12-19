@@ -37,6 +37,13 @@ static void c_gate_set(mrbc_vm *vm, mrbc_value v[], int argc) { gate_out = MRBC_
 static void c_gate_get(mrbc_vm *vm, mrbc_value v[], int argc) { (void)argc; SET_BOOL_RETURN(gate_out); }
 static void c_cv_in(mrbc_vm *vm, mrbc_value v[], int argc) { (void)argc; cv_used = 1; SET_FLOAT_RETURN(cv_in); }
 
+/* Vibe._input_mode(input 0/1, mode 0 line / 1 mic / 2 guitar) */
+static void c_input_mode(mrbc_vm *vm, mrbc_value v[], int argc) {
+  int in = MRBC_ARG_I(1), mode = MRBC_ARG_I(2, VIBE_IN_LINE);
+  if (in >= 0 && in < VIBE_INPUTS && mode >= VIBE_IN_LINE && mode <= VIBE_IN_HIZ) vibe_input_mode(in, mode);
+  SET_NIL_RETURN();
+}
+
 static void c_led_button(mrbc_vm *vm, mrbc_value v[], int argc) {
   vibe_led_button(MRBC_ARG_I(1), (uint32_t)MRBC_ARG_I(2), (float)MRBC_ARG_F(3, 1.0));
   SET_NIL_RETURN();
@@ -96,6 +103,7 @@ static void c_device(mrbc_vm *vm, mrbc_value v[], int argc) {
 
 void pvf_vibe_panel_init(struct RClass *vibe) {
   mrbc_define_method(0, vibe, "_led_button", c_led_button);
+  mrbc_define_method(0, vibe, "_input_mode", c_input_mode);
   mrbc_define_method(0, vibe, "play_keys=", c_play_keys);
   mrbc_define_method(0, vibe, "extras_own=", c_extras_own);
   mrbc_define_method(0, vibe, "areas=", c_areas);
