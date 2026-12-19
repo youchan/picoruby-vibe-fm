@@ -56,7 +56,7 @@ for g in $GEMS; do
 done
 
 CFLAGS="-target wasm32-freestanding -O2 -fno-builtin-memset -matomics -mbulk-memory -Wall -Wno-unused-function"
-DEFS="-DPICORB_VM_MRUBYC -DMAX_SYMBOLS_COUNT=2000 -include mrbgems/picoruby-psg/include/psg_vibe_config.h -DMRBC_USE_MATH=0 -DMRBC_REQUIRE_32BIT_ALIGNMENT=1"
+DEFS="-DPICORB_VM_MRUBYC -DMAX_SYMBOLS_COUNT=2000 -DMRBC_ALLOC_FLI_BIT_WIDTH=15 -include mrbgems/picoruby-psg/include/psg_vibe_config.h -DMRBC_USE_MATH=0 -DMRBC_REQUIRE_32BIT_ALIGNMENT=1"
 INC="-Iport/vibe -Iport/vibe/freestanding -I$MRUBYC/src -I$SDK/sdk/include -I$SDK/sdk/src $GEM_INC"
 
 echo "-- compiling mruby/c, port/vibe, the SDK"

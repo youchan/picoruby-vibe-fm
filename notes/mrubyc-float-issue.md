@@ -36,3 +36,13 @@ sending `*` / `+`, which Float does not define as methods.
 ## Workaround used in picoruby-vibe-fm
 
 `Float#round(digits)` is implemented in C (`mrbgems/picoruby-vibe/src/vibe.c`, `c_float_round`).
+
+---
+
+# Draft 2 (not filed): an allocation over 64 KB traps with the default MRBC_ALLOC_FLI_BIT_WIDTH (9)
+
+With a 4 MB heap, `a = []; 8000.times { |i| a << "string #{i}" }` ends in a trap (wasm `unreachable`) once the array's
+buffer passes 64 KB (2^(FLI 9 + SLI 3 + 4)); 2000 elements are fine. Built with `-DMRBC_ALLOC_FLI_BIT_WIDTH=15`
+(size classes up to 4 MB, the FLI bitmap is 16 bits) 20000 elements work. The oversize path of calc_index returns
+SIZE_FREE_BLOCKS - 1 and the search that follows (`free_blocks[++index]`, FLI(index) = 10) looks to be where it goes
+wrong; not investigated further. Workaround in picoruby-vibe-fm: `-DMRBC_ALLOC_FLI_BIT_WIDTH=15` (scripts/build.sh).

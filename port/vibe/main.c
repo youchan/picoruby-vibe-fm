@@ -23,7 +23,7 @@
 VIBE_PARALLEL_AUDIO
 
 #ifndef PVF_HEAP_SIZE
-#define PVF_HEAP_SIZE (512 * 1024)
+#define PVF_HEAP_SIZE (4 * 1024 * 1024)   /* of the 64 MB a Vibe may use */
 #endif
 
 extern const uint8_t main_rb[];
