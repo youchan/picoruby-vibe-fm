@@ -45,32 +45,79 @@ The demo app is a vocoder: sing or talk into IN 1 and play the keys.
 
 ### `require "vibe"`
 
+Events (each handler is optional; `Vibe.run` dispatches them, call it last):
+
 ```ruby
-Vibe.on_note { |note, velocity| }        # keys, MIDI and the DAW's notes; velocity 0.0 = released
+Vibe.on_note { |note, velocity, channel| }   # keys, MIDI and the DAW's notes; velocity 0.0 = released
 Vibe.on_knob(1) { |delta| }              # encoders 1..4, :a, :b, :data (detents turned)
 Vibe.on_knob { |knob, delta| }           # any encoder without its own handler
 Vibe.on_pad { |pad, velocity, down| }
-Vibe.on_button { |id, down| }            # Vibe::Button::F1 .. K6, ENTER, ...
+Vibe.on_button { |id, down| }            # Vibe::Button::F1 .. K6, SHIFT, ENTER, RETURN, LEFT, MENU, RIGHT,
+                                         # REC, STOP, PLAY, DATA_PUSH, X1..; Vibe::Button.name(id) => :k1
 Vibe.on_param { |index, value| }         # the DAW moved a parameter
-Vibe.on_midi { |status, d1, d2| }
+Vibe.on_touch { |phase, x, y| }          # :down / :move / :up, display pixels
+Vibe.on_focus { |id, value| }            # FOCUS: a focus_button pressed (value nil) or a focus_value changed
 Vibe.on_frame { }                        # once per drawn frame; the picture is shown when it returns
+Vibe.on_pedal { |kind, value| }          # :switch (true/false) or :expression (0.0..1.0)
+Vibe.on_clock { |seconds| }              # CLK IN pulse (seconds since the one before)
+Vibe.on_fader { |fader, value| }         # a device's faders
+Vibe.areas = 4; Vibe.on_area { |step| }  # a controller's area buttons
+```
 
+MIDI (channels 1..16; everything goes out from the control flow):
+
+```ruby
+Vibe::MIDI.note_on(60, 100, 1); Vibe::MIDI.note_off(60, 0, 1)
+Vibe::MIDI.cc(74, 64, 1); Vibe::MIDI.program(5, 1); Vibe::MIDI.pitchbend(-8192..8191, 1); Vibe::MIDI.aftertouch(v, 1)
+Vibe::MIDI.send(0xB0, 7, 100)            # any 1..3-byte message
+Vibe::MIDI.sysex([0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7])   # or a String of bytes (up to 256)
+Vibe::MIDI.clock_out = true; Vibe::MIDI.tempo = 128; Vibe::MIDI.start; Vibe::MIDI.stop
+Vibe.on_midi { |status, d1, d2| }        # every raw message, and parsed:
+Vibe.on_cc { |cc, value, ch| }; Vibe.on_program { |p, ch| }; Vibe.on_pitchbend { |v, ch| }; Vibe.on_aftertouch { |v, ch| }
+Vibe.on_sysex { |bytes| }                # a String, F0 ... F7
+Vibe.on_transport { |playing| }; Vibe.on_tempo { |bpm| }
+t = Vibe.transport                       # t.host?, t.playing?, t.bpm, t.beat, t.bar_start, t.sig, t.loop?
+Vibe.ask_tempo(120); Vibe.ask_play(true) # ask the host's session (Ableton Link on the VIBE)
+Vibe.octave = 3                          # where the keyboard sits
+```
+
+Display (480 x 320, colours 0xRRGGBB; draw the whole picture in `on_frame`, starting with `clear`):
+
+```ruby
+S = Vibe::Screen
+S.clear(0x0B1220)
+S.text("hi", x, y, :med, 0xFFFFFF, :left)   # fonts :small :bold :med :big :huge; :left :center :right; returns the width
+S.text_width("hi", :med); S.font_height(:med)
+S.rect(x, y, w, h, rgb); S.rect_a(x, y, w, h, rgb, 0.5); S.round(x, y, w, h, r, rgb); S.frame(x, y, w, h, t, rgb)
+S.line(x0, y0, x1, y1, rgb, width); S.circle(x, y, r, rgb); S.tri(x0, y0, x1, y1, x2, y2, rgb)
+S.bitmap(x, y, w, h, rgb565_string)      # 2 bytes a pixel, little-endian (Vibe::Color.rgb565(rgb) makes one)
+S.bitmap1(x, y, w, h, bits, fg, bg)      # 1 bit a pixel, rows of (w+7)/8 bytes, MSB first; bg nil = see-through
+S.focus_begin; S.focus_button(id, x, y, w, h); S.focus_value(id, x, y, w, h, value, min, max, step)
+S.focus_knob(1, x, y, w, h); S.focus_key(Vibe::Button::F1, x, y, w, h); S.focus_end   # FOCUS: DATA + ENTER
+Vibe::Focus.mode = Vibe::Focus::ON_HOLD; Vibe::Focus.clicks = true
+S.link_page("FILTER"); S.link_encoder(1, "CUTOFF", "2.4k")   # a controller's small screen
+Vibe::Color.rgb(r, g, b); Vibe::Color.hsv(h, s, v); Vibe::Color.mix(a, b, t)
+Vibe.controls("TITLE", [["KEYS", "play"], ["HOME", "this overview"]])   # what HOME shows
+```
+
+Panel, parameters and the rest:
+
+```ruby
+Vibe::Pad.led(pad, rgb, level); Vibe::Button.led(:play, 0x00FF00, 1.0); Vibe.label(Vibe::Button::F1, "PLAY")
+Vibe::Knob.ring(1, 0.5)                  # where a knob stands (a remote's knob turns to it)
+Vibe.play_keys = false                   # SHIFT + K1..K6 are the app's
+Vibe.extras_own = true                   # a device's extra buttons come as Vibe::Button::X1..
+Vibe.scale; Vibe.scale_set(key, Vibe::Scale::MINOR); Vibe.scale_note(degree, 60)
+Vibe.device                              # .keys, .pads, .faders, .width, .height, .name
+Vibe::CV.out = 1.0; Vibe::CV.gate = true; Vibe::CV.in   # volts; written / read in the audio flow
 cutoff = Vibe.param(:cutoff, "Cutoff", 0.0, 1.0, 0.5, "%")   # declare before Vibe.run
 cutoff.value; cutoff.value = 0.7
-
-Vibe::Screen.clear(0x0B1220)             # 480 x 320, colours 0xRRGGBB
-Vibe::Screen.text("hi", x, y, :med, 0xFFFFFF, :left)   # :small :bold :med :big :huge; :left :center :right
-Vibe::Screen.rect(x, y, w, h, rgb); .round(x, y, w, h, r, rgb); .frame(...); .line(x0, y0, x1, y1, rgb); .circle(x, y, r, rgb)
-Vibe::Pad.led(pad, rgb, level)
-Vibe::Knob.ring(1, 0.5)                  # where a knob stands (a remote's knob turns to it)
-Vibe.label(Vibe::Button::F1, "PLAY")
-Vibe.controls("TITLE", [["KEYS", "play"], ["HOME", "this overview"]])   # what HOME shows
-Vibe.frames; Vibe.sample_rate; Vibe.log("text")
-Vibe.run                                 # dispatch events forever: call it last
+Vibe.frames; Vibe.frame_count; Vibe.sample_rate; Vibe.log("text")
 ```
 
 `puts` writes to an on-screen console (shown until the app draws). An exception in a handler is shown over the
-picture and logged; the app goes on.
+picture and logged; the app goes on. mruby/c additions: `proc`, `lambda`, `Float#round(digits)`.
+Test programs for each area are in `test/ruby/` (`*_test.rb`, with a wasmtest script `*_test.json` where they take input).
 
 ### `require "vocoder"`
 
@@ -127,7 +174,7 @@ Vocoder engine tests on the host: `cd mrbgems/picoruby-vocoder/test/host && make
 | `vendor/picoruby` | PicoRuby (git submodule): the mruby/c VM, the compiler, picoruby-psg's engine |
 | `vendor/vibe-fm-sdk` | VIBE FM SDK (git submodule) |
 | `port/vibe/` | `vibe_on_*` entry points (`main.c`), the frame-driven scheduler (`sched.c`), mruby/c HAL and console, a minimal freestanding libc |
-| `mrbgems/picoruby-vibe` | `require "vibe"` |
+| `mrbgems/picoruby-vibe` | `require "vibe"`: events, MIDI (`vibe_midi.c`), the display list (`vibe_screen.c`), the panel and CV (`vibe_panel.c`) |
 | `mrbgems/picoruby-vocoder` | `require "vocoder"`: the engine (Q15 samples, Q28 coefficients), the VIBE port, host tests |
 | `mrbgems/picoruby-psg` | `require "psg"` (from picoruby-fm1): mruby/c binding, VIBE port |
 | `app/` | `main.rb` (the demo), `firmware.json`, `icon.png` |
@@ -146,7 +193,8 @@ Vocoder engine tests on the host: `cd mrbgems/picoruby-vocoder/test/host && make
 - **Booting in `vibe_on_init`.** The app runs until it reaches `Vibe.run`, so the parameters it declares are known
   when the host asks.
 
-VIBE features used: audio input, 480x320 screen, four knobs, pads, DAW parameters, HOME controls.
+VIBE features used: audio input, 480x320 screen, four knobs, pads, DAW parameters, HOME controls; for Ruby apps
+also MIDI in/out (clock, SysEx, transport), buttons and their lights, FOCUS, touch, pedal, CLK IN, CV/Gate.
 
 ## License
 
@@ -161,7 +209,9 @@ with the VIBE FM SDK.
 PicoRuby の mruby/c VM を VIBE FM の 1 本の `.wasm`(wasm32-freestanding、libc なし、ヒープなし、
 `VIBE_PARALLEL_AUDIO`)に入れて、Ruby のプログラム(`app/main.rb`)を動かします。Ruby からは VIBE の鍵盤・
 ノブ・パッド・画面・DAW パラメーター(`require "vibe"`)、オーディオ入力をモジュレーターにするチャンネル
-ボコーダー(`require "vocoder"`)、PicoRuby の PSG 音源(`require "psg"`)が使えます。
+ボコーダー(`require "vocoder"`)、PicoRuby の PSG 音源(`require "psg"`)が使えます。`require "vibe"` には
+MIDI の送受信(クロック、SysEx、トランスポート)、全ボタンと LED、FOCUS、タッチ、ペダル、CLK IN、CV/Gate、
+ビットマップ描画も入っています(英語の「Ruby API」節を参照)。Ruby の VM ヒープは 4 MB です。
 
 ### デモの遊び方
 
