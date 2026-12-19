@@ -22,4 +22,8 @@ int  pvf_vibe_focus_event(const vibe_event *e);    /* vibe_on_event, first: 1 = 
 /* src/vibe_midi.c */
 void pvf_vibe_midi_init(struct RClass *vibe);      /* defines Vibe::MIDI's C side */
 int  pvf_vibe_sysex_capture(int len);              /* in vibe_on_event (VIBE_EV_SYSEX): keeps the bytes, returns a slot */
+
+/* src/vibe_panel.c */
+void pvf_vibe_panel_init(struct RClass *vibe);
+void pvf_vibe_cv_audio(void);                      /* vibe_on_audio: CV / Gate out, CV in */
 #endif

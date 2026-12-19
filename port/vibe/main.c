@@ -75,6 +75,7 @@ static float psg_buf[VIBE_MAX_BLOCK];
 /* The audio flow: PSG (when Ruby started it) feeds the vocoder as its :psg carrier, or plays on its own. */
 void vibe_on_audio(const float *in, float *l, float *r, int n) {
   if (n > VIBE_MAX_BLOCK) n = VIBE_MAX_BLOCK;
+  pvf_vibe_cv_audio();
   int psg = pvf_psg_render(psg_buf, n);
   int psg_carrier = psg && pvf_vocoder_carrier_ext();
   pvf_vocoder_audio(in, psg_carrier ? psg_buf : 0, l, r, n);

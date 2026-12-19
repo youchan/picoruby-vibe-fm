@@ -27,12 +27,39 @@ module Vibe
   EV_FOCUS = 100
   TOUCH = [:down, :move, :up]
   EV_TRANSPORT = 8
+  EV_PEDAL = 6
+  EV_CLOCK = 7
+  EV_AREA = 11
+  EV_FADER = 17
 
   module Button
     F1 = 0; F2 = 1; F3 = 2; F4 = 3; F5 = 4; F6 = 5
     SHIFT = 6; OCT_DOWN = 7; OCT_UP = 8; ENTER = 9
     K1 = 10; K2 = 11; K3 = 12; K4 = 13; K5 = 14; K6 = 15
     RETURN = 16; HOME = 17; LEFT = 18; MENU = 19; RIGHT = 20
+    REC = 21; STOP = 22; PLAY = 23; DATA_PUSH = 24
+    X1 = 64                                  # a device's extra buttons X1 .. X1 + 15 (Vibe.extras_own = true)
+    NAMES = [:f1, :f2, :f3, :f4, :f5, :f6, :shift, :oct_down, :oct_up, :enter,
+             :k1, :k2, :k3, :k4, :k5, :k6, :return, :home, :left, :menu, :right,
+             :rec, :stop, :play, :data_push]
+
+    # Vibe::Button.name(10) => :k1 (an extra button: :x1 ..)
+    def self.name(id)
+      return NAMES[id] if id < NAMES.size
+      return "x#{id - X1 + 1}".to_sym if id >= X1 && id < X1 + 16
+      nil
+    end
+
+    # Vibe::Button.id(:k1) => 10
+    def self.id(name)
+      NAMES.index(name)
+    end
+
+    # the button's light: Vibe::Button.led(Vibe::Button::PLAY, 0x00FF00, 1.0) (or by name: :play)
+    def self.led(button, rgb, level = 1.0)
+      b = button.is_a?(Symbol) ? id(button) : button
+      Vibe._led_button(b, rgb, level.to_f) if b
+    end
   end
 
   KNOB_IDS = { 1 => 0, 2 => 1, 3 => 2, 4 => 3, :a => 4, :b => 5, :data => 6 }
@@ -130,6 +157,16 @@ module Vibe
         pos = ev[3].to_i
         $vibe_touch.call(TOUCH[id] || id, pos % 512, pos / 512)
       end
+    when EV_PEDAL
+      if $vibe_pedal
+        id == 0 ? $vibe_pedal.call(:switch, down) : $vibe_pedal.call(:expression, value)
+      end
+    when EV_CLOCK
+      $vibe_clock.call(value) if $vibe_clock
+    when EV_FADER
+      $vibe_fader.call(id, value) if $vibe_fader
+    when EV_AREA
+      $vibe_area.call(value.to_i) if $vibe_area
     when EV_FOCUS
       $vibe_focus.call(id, down ? nil : value) if $vibe_focus
     end

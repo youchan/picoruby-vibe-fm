@@ -267,5 +267,6 @@ void pvf_vibe_init(float sample_rate) {
   mrbc_define_method(0, m, "_param_set", c_param_set);
   pvf_vibe_screen_init(m);
   pvf_vibe_midi_init(m);
+  pvf_vibe_panel_init(m);
   mrbc_run_mrblib(pvf_mrblib_vibe);
 }
