@@ -6,7 +6,7 @@
 #   K4 EXT      the keys play an external synth over MIDI OUT (ch 1); its sound on IN 2 is the vocoder's carrier
 #   K5 CARRIER  which carrier K1 vocodes: the synth, the PSG or IN 2
 #   K6 MIX      the mixer: levels of VOCODER / SYNTH / PSG and the master
-#   The pages K1-K4 are what sounds; K5 and K6 are settings – what sounded keeps sounding.
+#   The pages K1-K4 are what sounds; K5 and K6 are settings – what sounded keeps sounding. It starts on K2 SYNTH.
 #
 #   IN 1 (voice) --+
 #   carrier -------+-> Vocoder -+
@@ -40,7 +40,7 @@ cutoff  = Vibe.param(:cutoff, "Synth Cutoff", 100.0, 12000.0, 6000.0, "Hz")
 reso    = Vibe.param(:resonance, "Synth Resonance", 0.5, 8.0, 0.7)
 s_att   = Vibe.param(:s_attack, "Synth Attack", 0.001, 2.0, 0.005, "s")
 s_rel   = Vibe.param(:s_release, "Synth Release", 0.01, 3.0, 0.2, "s")
-mode_p  = Vibe.param(:mode, "Mode", 0.0, 3.0, 0.0, "", 4)   # 0 VOCODER, 1 SYNTH, 2 PSG, 3 EXT
+mode_p  = Vibe.param(:mode, "Mode", 0.0, 3.0, 1.0, "", 4)   # 0 VOCODER, 1 SYNTH, 2 PSG, 3 EXT
 
 B = Vibe::Button
 PAGES = [:vocoder, :synth, :psg, :ext, :carrier, :mix]
@@ -51,8 +51,8 @@ TIMBRES = [:square, :triangle, :sawtooth, :invsawtooth]
 CARRIERS = [:synth, :psg, :in2]
 CARRIER_NAMES = { synth: "SYNTH", psg: "PSG", in2: "IN 2 (external)" }
 
-page = 0                               # the page shown (0..5)
-mode = 0                               # what sounds (0..3: VOCODER, SYNTH, PSG, EXT)
+page = 1                               # the page shown (0..5): it starts on SYNTH, so the keys sound at once
+mode = 1                               # what sounds (0..3: VOCODER, SYNTH, PSG, EXT)
 carrier = :synth                       # K1's carrier
 timbre = 0
 psg_vol = 13
@@ -105,8 +105,7 @@ show_page = lambda do |p|
 end
 
 PAGES.each_with_index { |_, i| Vibe.label(B::K1 + i, NAMES[i]) }
-set_mode.call(0)
-show_page.call(0)
+show_page.call(1)                      # K2 SYNTH (K1 VOCODER needs a voice on IN 1)
 
 apply = lambda do
   voc.formant = formant.value
@@ -257,6 +256,7 @@ Vibe.on_frame do
     draw_values.call([["CUTOFF", cutoff.value.to_i], ["RESONANCE", reso.value.round(2)],
                       ["ATTACK", s_att.value.round(3)], ["RELEASE", s_rel.value.round(2)]], 212)
     draw_pads.call(["SAW", "SQUARE", "TRI", "SINE", "NOISE"], WAVES.index(synth.wave))
+    S.text("K1: VOCODER (a mic on IN 1)", 468, 294, :small, COLORS[0], :right)
     Vibe::Knob.ring(1, (cutoff.value - 100) / 11900)
     Vibe::Knob.ring(2, (reso.value - 0.5) / 7.5)
     Vibe::Knob.ring(3, s_att.value / 2.0)

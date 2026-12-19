@@ -20,7 +20,7 @@ The demo app is a vocoder: sing or talk into IN 1 and play the keys.
 ## Playing the demo
 
 The six keys right of ENTER (K1–K6, or a tap on the tab row) choose the page. K1–K4 choose what sounds; K5 and K6 are
-settings pages (what sounded keeps sounding).
+settings pages (what sounded keeps sounding). It starts on K2 SYNTH, so the keys sound at once; K1 is the vocoder.
 
 | Key | Page | Keys play | Encoders 1–4 | Pads |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ settings pages (what sounded keeps sounding).
 | K5 | CARRIER | – | – | 1–3: K1's carrier: synth, PSG, IN 2 |
 | K6 | MIX | – | VOCODER, SYNTH, PSG levels, master | – |
 
-HOME shows the open page's controls. The values are DAW parameters, and so is the mode (`mode`: 0 VOCODER, 1 SYNTH,
+HOME shows the open page's controls. The values are DAW parameters, and so is the mode (`mode`: 0 VOCODER, 1 SYNTH (the default),
 2 PSG, 3 EXT) and the mixer (`mix_<n>_level` ...).
 
 - **A microphone on IN 1:** the firmware asks for the audio input when it starts. In the browser press "Audio input"
@@ -247,7 +247,7 @@ MIDI の送受信(クロック、SysEx、トランスポート)、全ボタン�
 
 ### デモの遊び方
 
-- ENTER の右の6つのキー(K1〜K6、画面のタブをタップしてもOK)でページを切り替えます。K1〜K4 は鳴らすモード、K5・K6 は設定ページです。
+- ENTER の右の6つのキー(K1〜K6、画面のタブをタップしてもOK)でページを切り替えます。K1〜K4 は鳴らすモード、K5・K6 は設定ページです。起動時は K2 SYNTH(すぐ鍵盤で鳴る)。ボコーダーは K1。
   - K1 VOCODER: IN 1 の声でキャリアを変調(声がなければ無音。本物のボコーダーと同じ)
   - K2 SYNTH: シンセ単体。パッド1〜5で波形、ノブでカットオフ・レゾナンス・アタック・リリース
   - K3 PSG: PSG 単体。パッド1〜4で音色、ノブ1で音量
