@@ -75,6 +75,12 @@ module Vibe
   $vibe_midi = nil
   $vibe_touch = nil
   $vibe_focus = nil
+  $vibe_param_hooks = {}
+
+  # a gem's own handler for one parameter (Mixer's channels): called before Vibe.on_param
+  def self.param_hook(index, &block)
+    $vibe_param_hooks[index] = block
+  end
 
   def self.on_note(&block)
     $vibe_note = block
@@ -141,6 +147,8 @@ module Vibe
     when EV_BUTTON
       $vibe_button.call(id, down) if $vibe_button
     when EV_PARAM
+      hook = $vibe_param_hooks[id]
+      hook.call(value) if hook
       $vibe_param.call(id, value) if $vibe_param
     when EV_MIDI
       dispatch_midi(ev[4], ev[5], ev[6])

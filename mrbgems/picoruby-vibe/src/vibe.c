@@ -17,6 +17,7 @@
 #include "vibe.h"
 #include "vibe_gfx.h"
 #include "pvf_vibe.h"
+#include "pvf_audio.h"
 
 /* ---- events ---- */
 
@@ -232,8 +233,9 @@ static void c_float_round(mrbc_vm *vm, mrbc_value v[], int argc) {
 
 static void c_require(mrbc_vm *vm, mrbc_value v[], int argc) {
   const char *name = MRBC_ARG_S(1, "");
-  if (strcmp(name, "vibe") && strcmp(name, "vocoder") && strcmp(name, "psg")) {
-    mrbc_raise(vm, MRBC_CLASS(RuntimeError), "require: only the built-in libraries (vibe, vocoder, psg)");
+  if (strcmp(name, "vibe") && strcmp(name, "vocoder") && strcmp(name, "psg") && strcmp(name, "synth") &&
+      strcmp(name, "mixer")) {
+    mrbc_raise(vm, MRBC_CLASS(RuntimeError), "require: only the built-in libraries (vibe, synth, vocoder, psg, mixer)");
     return;
   }
   SET_TRUE_RETURN();
@@ -268,5 +270,6 @@ void pvf_vibe_init(float sample_rate) {
   pvf_vibe_screen_init(m);
   pvf_vibe_midi_init(m);
   pvf_vibe_panel_init(m);
+  pvf_audio_rb_init(m);
   mrbc_run_mrblib(pvf_mrblib_vibe);
 }

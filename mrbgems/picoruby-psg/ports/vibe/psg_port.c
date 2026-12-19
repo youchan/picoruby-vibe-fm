@@ -96,3 +96,63 @@ void PSG_tick_start_core1(uint8_t p1, uint8_t p2) {
 void PSG_tick_stop_core1(void) {
   if (psg_drv) { psg_drv->stop(); psg_drv = NULL; }
 }
+
+/* ---- PSG as a node of the audio graph (picoruby-vibe's Vibe::Audio): PSG::Source ----
+ * The engine is one, so one node. Notes routed to it (Vibe::MIDI.route, Node#note_on) take the three tone channels
+ * in turn, written straight into the engine's registers here in the audio flow – the engine's consumer side, where
+ * Ruby's packets are applied too. */
+#include <string.h>
+#include "vibe_dsp.h"
+#include "pvf_audio.h"
+
+extern psg_t psg;
+static int ch_note[3] = { -1, -1, -1 };
+static unsigned ch_next;
+static int node_vol = 13;
+
+static void ch_set(int ch, int note, float vel) {
+  float f = vd_mtof((float)note);
+  int period = (int)((float)CHIP_CLOCK / (16.0f * f) + 0.5f);
+  if (period < 1) period = 1;
+  if (period > 4095) period = 4095;
+  PSG_write_reg((uint8_t)(ch * 2), (uint8_t)(period & 0xFF));
+  PSG_write_reg((uint8_t)(ch * 2 + 1), (uint8_t)(period >> 8));
+  int vol = (int)(node_vol * (0.5f + 0.5f * vel) + 0.5f);
+  PSG_write_reg((uint8_t)(8 + ch), (uint8_t)(vol > 15 ? 15 : vol));
+  PSG_write_reg(7, (uint8_t)(psg.r.mixer & ~(1u << ch)));   /* tone on */
+  psg.mute_mask &= (uint8_t)~(1u << ch);
+}
+
+static void node_cmd(int inst, int kind, int a, float x) {
+  (void)inst;
+  switch (kind) {
+  case PVF_CMD_NOTE_ON: {
+    int ch = -1;
+    for (int i = 0; i < 3; i++) if (ch_note[i] == a) ch = i;
+    if (ch < 0) for (int i = 0; i < 3; i++) if (ch_note[i] < 0) { ch = i; break; }
+    if (ch < 0) ch = (int)(ch_next++ % 3);
+    ch_note[ch] = a;
+    ch_set(ch, a, x);
+    break;
+  }
+  case PVF_CMD_NOTE_OFF:
+    for (int i = 0; i < 3; i++) if (ch_note[i] == a) { ch_note[i] = -1; PSG_write_reg((uint8_t)(8 + i), 0); }
+    break;
+  case PVF_CMD_ALL_OFF:
+    for (int i = 0; i < 3; i++) { ch_note[i] = -1; PSG_write_reg((uint8_t)(8 + i), 0); }
+    break;
+  case PVF_CMD_PARAM:
+    if (a == 0) node_vol = (int)x;           /* the routed notes' volume 0..15 */
+    break;
+  }
+}
+
+static void node_process(int inst, const float *const *il, const float *const *ir, int nin, float *ol, float *orr, int n) {
+  (void)inst; (void)il; (void)ir; (void)nin;
+  if (!pvf_psg_render(ol, n)) memset(ol, 0, sizeof(float) * n);
+  memcpy(orr, ol, sizeof(float) * n);
+}
+
+static const pvf_node_type psg_node_type = { "psg", 1, node_cmd, node_process };
+
+void pvf_psg_register(void) { pvf_audio_register(&psg_node_type); }

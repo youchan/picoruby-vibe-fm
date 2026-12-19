@@ -17,8 +17,11 @@
 #include "console.h"
 #include "sched.h"
 #include "pvf_vibe.h"
+#include "pvf_audio.h"
 #include "pvf_vocoder.h"
 #include "pvf_psg.h"
+#include "pvf_synth.h"
+#include "pvf_mixer.h"
 
 VIBE_PARALLEL_AUDIO
 
@@ -26,9 +29,9 @@ VIBE_PARALLEL_AUDIO
 #define PVF_HEAP_SIZE (4 * 1024 * 1024)   /* of the 64 MB a Vibe may use */
 #endif
 
-extern const uint8_t main_rb[];
+extern const uint8_t main_rb[];        /* app/main.rb, compiled by mrbc -Bmain_rb (scripts/build.sh) */
 extern const uint8_t pvf_mrblib_psg[];
-void mrbc_psg_init(mrbc_vm *vm);       /* picoruby-psg's mruby/c binding */        /* app/main.rb, compiled by mrbc -Bmain_rb (scripts/build.sh) */
+void mrbc_psg_init(mrbc_vm *vm);       /* picoruby-psg's mruby/c binding */
 
 static uint8_t vm_heap[PVF_HEAP_SIZE] __attribute__((aligned(8)));
 static int vm_state = PVF_SCHED_READY;
@@ -42,12 +45,16 @@ static unsigned draws;
 void vibe_on_init(float sample_rate) {
   sr = sample_rate;
   mrbc_init(vm_heap, sizeof vm_heap);
-  pvf_vibe_init(sample_rate);
-  pvf_vocoder_init(sample_rate);
+  pvf_audio_init(sample_rate);          /* the audio graph; the node types register themselves below */
+  pvf_vibe_init(sample_rate);           /* require "vibe" (and the "input" node type) */
+  pvf_synth_init();                     /* require "synth" */
+  pvf_vocoder_init(sample_rate);        /* require "vocoder" */
   pvf_vocoder_rb_init();
-  pvf_psg_init(sample_rate);
+  pvf_psg_init(sample_rate);            /* require "psg" */
+  pvf_psg_register();
   mrbc_psg_init(0);
   mrbc_run_mrblib(pvf_mrblib_psg);
+  pvf_mixer_init();                     /* require "mixer" */
   if (mrbc_create_task(main_rb, 0) == NULL) {
     pvf_console_puts("PicoRuby: could not create the main task\n");
     vm_state = PVF_SCHED_DONE;
@@ -62,25 +69,20 @@ void vibe_on_init(float sample_rate) {
 
 static void run_vm(void) {
   if (vm_state != PVF_SCHED_DONE) vm_state = pvf_run_slice(PVF_SLICE_OPS, PVF_SLICE_MS);
+  pvf_audio_poll();                     /* a graph change the audio flow has not taken yet */
 }
 
 void vibe_on_event(const vibe_event *e) {
+  pvf_audio_midi_event(e);                                         /* notes routed in C (Vibe::MIDI.route) */
   if (!pvf_vibe_home_event(e) && !pvf_vibe_focus_event(e)) pvf_vibe_event(e);   /* HOME (and RETURN while it is open): the overview */
   if (vm_state == PVF_SCHED_WAITING) vm_state = pvf_sched_state();   /* the event may have woken the app */
   run_vm();
 }
 
-static float psg_buf[VIBE_MAX_BLOCK];
-
-/* The audio flow: PSG (when Ruby started it) feeds the vocoder as its :psg carrier, or plays on its own. */
+/* The audio flow: the graph Ruby built (Vibe::Audio.output), IN 1 / IN 2 as its inputs. */
 void vibe_on_audio(const float *in, float *l, float *r, int n) {
-  if (n > VIBE_MAX_BLOCK) n = VIBE_MAX_BLOCK;
   pvf_vibe_cv_audio();
-  int psg = pvf_psg_render(psg_buf, n);
-  int psg_carrier = psg && pvf_vocoder_carrier_ext();
-  pvf_vocoder_audio(in, psg_carrier ? psg_buf : 0, l, r, n);
-  if (psg && !psg_carrier)
-    for (int i = 0; i < n; i++) { l[i] = vd_tanh(l[i] + psg_buf[i] * 0.7f); r[i] = vd_tanh(r[i] + psg_buf[i] * 0.7f); }
+  pvf_audio_process(in, vibe_input(1), l, r, n);
 }
 
 void vibe_on_draw(uint16_t *fb) {

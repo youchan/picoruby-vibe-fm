@@ -37,7 +37,7 @@ echo "-- compiling $MAIN_RB"
 
 # mrbgems: their C (src/*.c, ports/common/*.c, ports/vibe/*.c), include/ and mrblib/*.rb (one C array each:
 # pvf_mrblib_<name>). picoruby-psg also takes PicoRuby's engine (unchanged) and only its board-free mrblib.
-GEMS="vibe vocoder psg"
+GEMS="vibe synth vocoder psg mixer"
 GEM_SRC=""; GEM_INC=""; PSG_UP=$PRB/mrbgems/picoruby-psg
 for g in $GEMS; do
   d=mrbgems/picoruby-$g
@@ -47,7 +47,7 @@ for g in $GEMS; do
   if [ "$g" = psg ]; then
     GEM_INC="$GEM_INC -I$PSG_UP/include"
     GEM_SRC="$GEM_SRC $PSG_UP/ports/common/psg.c"
-    RB="$d/mrblib/driver.rb $d/mrblib/driver_board.rb $d/mrblib/prs.rb $d/mrblib/sound.rb"   # (Synth needs midibase)
+    RB="$d/mrblib/driver.rb $d/mrblib/driver_board.rb $d/mrblib/prs.rb $d/mrblib/sound.rb $d/mrblib/source.rb"   # (Synth needs midibase)
   fi
   if [ -n "$RB" ]; then
     "$MRBC" -Bpvf_mrblib_$g -o "$O/mrblib_$g.c" $RB
