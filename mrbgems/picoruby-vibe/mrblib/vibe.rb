@@ -2,7 +2,7 @@
 #
 # require "vibe" -- the VIBE FM for Ruby.
 #
-#   Vibe.on_note { |note, velocity| }      # velocity 0.0 = released (keys, MIDI and the DAW's notes)
+#   Vibe.on_note { |note, velocity, channel| }   # velocity 0.0 = released (keys, MIDI and the DAW's notes)
 #   Vibe.on_knob(1) { |delta| }            # encoders 1..4 (and :a, :b, :data); without a number: { |knob, delta| }
 #   Vibe.on_pad { |pad, velocity, down| }
 #   Vibe.on_button { |button, down| }      # Vibe::Button::F1 .. ; down is true / false
@@ -20,7 +20,9 @@ module Vibe
   EV_MIDI = 5
   EV_NOTE = 9
   EV_PARAM = 10
+  EV_SYSEX = 14
   EV_TOUCH = 16
+  EV_TRANSPORT = 8
 
   module Button
     F1 = 0; F2 = 1; F3 = 2; F4 = 3; F5 = 4; F6 = 5
@@ -88,7 +90,7 @@ module Vibe
     case type
     when EV_NOTE, EV_KEY
       note = type == EV_KEY ? 48 + id : id
-      $vibe_note.call(note, down ? value : 0.0) if $vibe_note
+      $vibe_note.call(note, down ? value : 0.0, type == EV_NOTE ? ev[4] + 1 : 1) if $vibe_note
     when EV_ENCODER
       if id < 7
         b = $vibe_knob[id]
@@ -105,7 +107,15 @@ module Vibe
     when EV_PARAM
       $vibe_param.call(id, value) if $vibe_param
     when EV_MIDI
-      $vibe_midi.call(ev[4], ev[5], ev[6]) if $vibe_midi
+      dispatch_midi(ev[4], ev[5], ev[6])
+    when EV_SYSEX
+      $vibe_sysex.call(MIDI._sysex_in(id)) if $vibe_sysex
+    when EV_TRANSPORT
+      if id == 0
+        $vibe_transport.call(down) if $vibe_transport
+      else
+        $vibe_tempo.call(value) if $vibe_tempo
+      end
     when EV_TOUCH
       $vibe_touch.call(id, ev[3]) if $vibe_touch
     end

@@ -39,6 +39,7 @@ int pvf_vibe_event(const vibe_event *e) {
   pvf_ev *q = &evq[evq_w % EVQ_SIZE];
   q->type = (uint8_t)e->type; q->id = (uint16_t)e->id; q->down = (uint8_t)e->down; q->value = e->value;
   q->midi[0] = e->midi[0]; q->midi[1] = e->midi[1]; q->midi[2] = e->midi[2];
+  if (e->type == VIBE_EV_SYSEX) q->id = (uint16_t)pvf_vibe_sysex_capture((int)e->value);   /* its bytes, kept */
   evq_w++;
   wake();
   return 1;
@@ -361,5 +362,6 @@ void pvf_vibe_init(float sample_rate) {
   mrbc_define_method(0, s, "_text", c_scr_text);
   mrbc_define_method(0, s, "show", c_scr_show);
   mrbc_define_method(0, s, "console=", c_scr_console);
+  pvf_vibe_midi_init(m);
   mrbc_run_mrblib(pvf_mrblib_vibe);
 }
