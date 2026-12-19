@@ -21,14 +21,26 @@ The demo app is a vocoder: sing or talk into IN 1 and play the keys.
 
 | Control | What it does |
 |---|---|
-| Keys / MIDI / DAW notes | play the carrier (8 voices) |
+| Keys / MIDI ch 1 / DAW notes | play the carrier |
+| MIDI ch 2 | the PSG on its own mixer channel |
 | Encoder 1 | formant shift (0.5–2.0) |
 | Encoder 2 | release (10–500 ms) |
 | Encoder 3 | dry / wet |
 | Encoder 4 | bands (4–20) |
-| Pads 1–4 | carrier: saw, square, saw + noise, PSG |
-| Pad 5 | freeze the spectrum |
+| Pads 1–3 | carrier: the synth with a saw, square or triangle wave |
+| Pad 4 | carrier: the PSG |
+| Pad 5 | carrier: an external synth – the keys go out of MIDI OUT ch 1, its sound comes back on IN 2 |
+| Pad 6 | freeze the spectrum |
 | HOME | the overview of the controls (HOME again or RETURN closes it) |
+
+The audio graph of the demo (all wired in `app/main.rb`):
+
+```
+IN 1 (voice) ──┐
+carrier ───────┴─> Vocoder ──┐
+MIDI ch 2 ───────> PSG ──────┴─> Mixer (DAW mixer parameters) ──> OUT
+carrier = Synth (keys) | PSG (keys) | IN 2 (keys -> MIDI OUT -> external synth)
+```
 
 - **A microphone on IN 1:** the firmware asks for the audio input when it starts (the browser asks for permission).
   On the VIBE, plug a mic into IN 1 (`vibe_input_mode` mic, or a line-level source). The display shows
@@ -119,35 +131,48 @@ Vibe.frames; Vibe.frame_count; Vibe.sample_rate; Vibe.log("text")
 picture and logged; the app goes on. mruby/c additions: `proc`, `lambda`, `Float#round(digits)`.
 Test programs for each area are in `test/ruby/` (`*_test.rb`, with a wasmtest script `*_test.json` where they take input).
 
-### `require "vocoder"`
+### The audio graph: `require "synth"`, `"vocoder"`, `"psg"`, `"mixer"`
+
+Nodes wired from Ruby and run in the audio flow (16 at most; a connection that makes a loop raises):
 
 ```ruby
-Vocoder.start                            # switch the audio input on
-Vocoder.note(60, 0.8); Vocoder.note(60, 0.0)   # or note_on / note_off / all_off
-Vocoder.bands = 16                       # 1..20, log-spaced 100 Hz..8 kHz
-Vocoder.formant = 1.2                    # shift the synthesis bands
-Vocoder.attack = 5; Vocoder.release = 80 # ms
-Vocoder.dry_wet = 1.0; Vocoder.hf = 0.25 # the voice's highs (s, t, f) mixed in
-Vocoder.freeze = true
-Vocoder.carrier = :saw                   # :saw, :square, :saw_noise, :psg
-Vocoder.carrier_mix = 0.0; Vocoder.level = 2.0
-Vocoder.fallback = true                  # synth mode without a voice (default on)
-Vocoder.levels                           # => [0.0..1.0] per band, for drawing
-Vocoder.input?; Vocoder.synth_mode?
+synth = Synth.new(wave: :saw)            # :saw :square :triangle :sine :noise; 8 voices
+synth.attack = 0.01; synth.decay = 0.2; synth.sustain = 0.7; synth.release = 0.3
+synth.cutoff = 3000; synth.resonance = 1.2; synth.detune = 8; synth.level = 0.3
+psg = PSG::Source.new                    # PicoRuby's PSG engine; psg.driver is the PSG::Driver
+voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)   # carrier: any node – Vibe::Input[2], a Mixer ...
+voc.bands = 16; voc.formant = 1.2; voc.attack = 5; voc.release = 80; voc.dry_wet = 1.0; voc.hf = 0.25
+voc.freeze = true; voc.level = 2.0; voc.fallback = true   # synth mode without a voice (only the modulator decides)
+voc.levels; voc.synth_mode?
+mix = Mixer.new(daw: true)               # daw: the channels are the DAW's mixer parameters (mix_<n>_level ...)
+ch = mix.add(voc, level: 1.0, pan: 0.0, name: "VOCODER")
+ch.level = 0.8; ch.pan = -0.2; ch.mute = true; ch.solo = true; ch.meter; mix.master = 0.9
+Vibe::Audio.output = mix
+node.note_on(60, 0.8); node.note_off(60); node.bend(2.0); node.all_off   # any node that plays
 ```
 
-### `require "psg"`
+A carrier bus is a second Mixer wired to the vocoder's carrier. `PSG::Driver` (`voice_write`, `set_timbre`, ...) and
+`PSG.note_to_period` work as in PicoRuby's picoruby-psg; `PSG::Synth` / MML are not in yet.
 
-PicoRuby's [picoruby-psg](https://github.com/picoruby/picoruby/tree/master/mrbgems/picoruby-psg) (an AY-3-8910-style
-PSG: three tones, noise, envelope, LFO), on the VIBE's audio out:
+### The MIDI router
+
+The API follows [MIDoRI](https://github.com/kirikak2/midori) / picoruby-midi (Toshio Maki); routes are followed in C:
 
 ```ruby
-d = PSG::Driver.new
-d.voice_write(0, PSG.note_to_period(60), 0, 15, 1)   # voice, period, noise period, volume 0..15, mixer
-d.set_timbre(0, PSG::Driver::TIMBRES[:triangle])
+MIDI.route(:keys, synth)                 # from :keys, :midi_in, :host (the DAW), :all, :clock
+MIDI.route(:midi_in, psg, channel: 2)    # channel: 1..16, an Array, or nil (all)
+MIDI.route(:keys, :midi_out, to_channel: 3)   # MIDI thru with a remap
+MIDI.route(:clock, :midi_out)            # the firmware's clock (Vibe::MIDI.tempo =)
+r = MIDI.route(:midi_in, synth, types: [:note, :bend])
+r.filter { |m| m.note += 12 if m.note?; m }   # Ruby: change, drop (nil) or multiply ([m1, m2]) – MIDI::Message
+r.unroute; MIDI.unroute(:keys); MIDI.unroute_all; MIDI.routes
+dev = MIDI::Device.new(:midi_out, channel: 1)  # or MIDI::Device.new(synth)
+dev.trigger(60, 100, duration: 250); dev.note_on(60, 100); dev.cc(74, 64); dev.program(3); dev.bend(0)
+Vibe::MIDI.route(1, synth); Vibe::MIDI.thru(1, 1); Vibe::MIDI.unroute(1)   # the shorthand by channel
 ```
 
-`PSG::Synth` / MML need picoruby-midibase and are not in yet.
+MIDI OUT is sent from the control flow (the SDK's SysEx may not be sent from the audio flow and its queue has one
+writer); a triggered note's note-off fires at the next control-flow call after its time.
 
 ## Building
 
@@ -174,9 +199,11 @@ Vocoder engine tests on the host: `cd mrbgems/picoruby-vocoder/test/host && make
 | `vendor/picoruby` | PicoRuby (git submodule): the mruby/c VM, the compiler, picoruby-psg's engine |
 | `vendor/vibe-fm-sdk` | VIBE FM SDK (git submodule) |
 | `port/vibe/` | `vibe_on_*` entry points (`main.c`), the frame-driven scheduler (`sched.c`), mruby/c HAL and console, a minimal freestanding libc |
-| `mrbgems/picoruby-vibe` | `require "vibe"`: events, MIDI (`vibe_midi.c`), the display list (`vibe_screen.c`), the panel and CV (`vibe_panel.c`) |
-| `mrbgems/picoruby-vocoder` | `require "vocoder"`: the engine (Q15 samples, Q28 coefficients), the VIBE port, host tests |
-| `mrbgems/picoruby-psg` | `require "psg"` (from picoruby-fm1): mruby/c binding, VIBE port |
+| `mrbgems/picoruby-vibe` | `require "vibe"`: events, MIDI (`vibe_midi.c`), the MIDI router (`vibe_router.c`), the audio graph (`vibe_audio.c`), the display list (`vibe_screen.c`), the panel and CV (`vibe_panel.c`) |
+| `mrbgems/picoruby-vocoder` | `require "vocoder"`: the engine (Q15 samples, Q28 coefficients), the node, host tests |
+| `mrbgems/picoruby-synth` | `require "synth"`: the polyphonic synth node |
+| `mrbgems/picoruby-mixer` | `require "mixer"`: the mixer node, DAW mixer parameters |
+| `mrbgems/picoruby-psg` | `require "psg"` (from picoruby-fm1): mruby/c binding, VIBE port, `PSG::Source` node |
 | `app/` | `main.rb` (the demo), `firmware.json`, `icon.png` |
 | `scripts/` | `build.sh`, `test-vocoder.sh`, `make_icon.py`, `zig` |
 | `test/` | Ruby test programs, the synthetic voice |
@@ -184,9 +211,10 @@ Vocoder engine tests on the host: `cd mrbgems/picoruby-vocoder/test/host && make
 
 ## How it works
 
-- **Two flows.** `vibe_on_audio` runs the vocoder and the PSG in the audio flow. The Ruby VM lives in the control
-  flow only: notes and parameters reach the audio through single-writer rings (release/acquire), band levels come
-  back as 32-bit values only the audio flow writes. The control flow never waits.
+- **Two flows.** `vibe_on_audio` runs the audio graph. The Ruby VM lives in the control flow only: the graph's
+  topology is published whole as a swap the audio flow acknowledges; notes and parameters go through a single-writer
+  ring (release/acquire); band levels and meters come back as 32-bit values only the audio flow writes. The control
+  flow never waits.
 - **The VM in slices.** `vibe_on_event` and `vibe_on_draw` each run the VM for at most 20,000 opcodes or 2 ms of
   the audio timeline, one opcode per `mrbc_vm_run`, so even `loop {}` returns. The VM's clock follows `vibe_frames()`
   at the host's sample rate. `Vibe.run` suspends its task until an event or a frame comes.
@@ -199,7 +227,7 @@ also MIDI in/out (clock, SysEx, transport), buttons and their lights, FOCUS, tou
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party credits: see [NOTICE](NOTICE) – PicoRuby (MIT), mruby/c (BSD 3-Clause),
-Prism (MIT), VIBE FM SDK (Apache-2.0), picoruby-fm1. "VIBE FM" is a trademark of its owner; this firmware is built
+Prism (MIT), VIBE FM SDK (Apache-2.0), picoruby-fm1; the MIDI router's API follows MIDoRI / picoruby-midi (MIT). "VIBE FM" is a trademark of its owner; this firmware is built
 with the VIBE FM SDK.
 
 ---
@@ -220,7 +248,10 @@ MIDI の送受信(クロック、SysEx、トランスポート)、全ボタン�
 - 入力がない(オフ、または約 −40 dB 以下が 300 ms 続いた)ときは「NO INPUT: synth mode」になり、鍵盤でキャリアの
   シンセがそのまま鳴ります。声が入るとボコーダーに戻ります。
 - エンコーダー 1〜4: フォルマント / リリース / ドライ・ウェット / バンド数(すべて DAW パラメーター)。
-  パッド 1〜4: キャリア(ノコギリ波・矩形波・ノイズ入り・PSG)、パッド 5: フリーズ。HOME: 操作の一覧。
+  パッド 1〜3: キャリアのシンセ(ノコギリ波・矩形波・三角波)、パッド 4: PSG、パッド 5: 外部シンセ(鍵盤を MIDI OUT
+  ch1 に出し、IN 2 に戻ってきた音をキャリアにする)、パッド 6: フリーズ。MIDI ch2 は PSG 単独。HOME: 操作の一覧。
+- 音の流れ(オーディオグラフ)は Ruby で組んでいます: シンセ・PSG・ボコーダー・ミキサーがノードで、
+  `MIDI.route` (MIDoRI と同じ書き方)で MIDI をノードや MIDI OUT につなぎます。
 
 ### ビルド
 
