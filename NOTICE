@@ -22,3 +22,8 @@ This project includes or builds on the following third-party software:
 - picoruby-fm1 (https://github.com/youchan/picoruby-fm1)
   This project is derived from picoruby-fm1, which builds on
   fm1-base (Charles Vestal) and felucca-bsp (hugelton).
+
+- MIDoRI (https://github.com/kirikak2/midori) and picoruby-midi
+  (https://github.com/kirikak2/picoruby-midi), Copyright (c) Toshio Maki, MIT License.
+  The Ruby API of this project's MIDI router (MIDI.route / unroute, a route's filter,
+  MIDI::Device#trigger) follows theirs; no code is taken from them.

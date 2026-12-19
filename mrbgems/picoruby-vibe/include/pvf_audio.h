@@ -33,7 +33,7 @@ void pvf_audio_process(const float *in1, const float *in2, float *l, float *r, i
 
 /* the control flow */
 void pvf_audio_poll(void);                             /* publish a changed graph the audio has not taken yet */
-int  pvf_audio_midi_event(const void *vibe_event_ptr); /* routes notes / bend to nodes and MIDI OUT; 0 = also for Ruby */
+int  pvf_audio_node_cmd(int node, int kind, int a, float x);   /* a command for a node (the MIDI router) */
 int  pvf_audio_node_inst(int node);                    /* the node's instance (for a gem's control side), -1 = none */
 int  pvf_audio_node_type(int node);
 struct RClass;

@@ -70,10 +70,11 @@ void vibe_on_init(float sample_rate) {
 static void run_vm(void) {
   if (vm_state != PVF_SCHED_DONE) vm_state = pvf_run_slice(PVF_SLICE_OPS, PVF_SLICE_MS);
   pvf_audio_poll();                     /* a graph change the audio flow has not taken yet */
+  pvf_router_poll();                    /* note-offs that are due (MIDI::Device#trigger) */
 }
 
 void vibe_on_event(const vibe_event *e) {
-  pvf_audio_midi_event(e);                                         /* notes routed in C (Vibe::MIDI.route) */
+  pvf_router_event(e);                                             /* notes routed in C (MIDI.route) */
   if (!pvf_vibe_home_event(e) && !pvf_vibe_focus_event(e)) pvf_vibe_event(e);   /* HOME (and RETURN while it is open): the overview */
   if (vm_state == PVF_SCHED_WAITING) vm_state = pvf_sched_state();   /* the event may have woken the app */
   run_vm();

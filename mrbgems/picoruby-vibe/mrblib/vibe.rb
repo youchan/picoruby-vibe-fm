@@ -25,6 +25,7 @@ module Vibe
   EV_SYSEX = 14
   EV_TOUCH = 16
   EV_FOCUS = 100
+  EV_MIDI_FILTER = 101
   TOUCH = [:down, :move, :up]
   EV_TRANSPORT = 8
   EV_PEDAL = 6
@@ -175,6 +176,8 @@ module Vibe
       $vibe_fader.call(id, value) if $vibe_fader
     when EV_AREA
       $vibe_area.call(value.to_i) if $vibe_area
+    when EV_MIDI_FILTER
+      ::MIDI._run_filter(id, ev[4], ev[5], ev[6])
     when EV_FOCUS
       $vibe_focus.call(id, down ? nil : value) if $vibe_focus
     end

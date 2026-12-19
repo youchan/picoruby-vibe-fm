@@ -80,19 +80,26 @@ module Vibe
   end
 
   module MIDI
-    # notes (and pitch bend) of a MIDI channel 1..16 to a node – the keys play channel 1. Several nodes may listen.
+    $vibe_channel_routes = {}
+
+    # (the earlier shorthand, kept) a channel's notes and bend (all sources) to a node
     def self.route(channel, node)
-      _route(ch(channel), node.index)
+      r = ::MIDI.route(:all, node, channel: channel)
+      ($vibe_channel_routes[channel] ||= []) << r
+      r
+    end
+
+    # ... and out of MIDI OUT on out_channel (nil: no more)
+    def self.thru(channel, out_channel = channel)
+      kept = []
+      ($vibe_channel_routes[channel] || []).each { |r| r.to == :midi_out ? r.unroute : (kept << r) }
+      kept << ::MIDI.route(:all, :midi_out, channel: channel, to_channel: out_channel) if out_channel
+      $vibe_channel_routes[channel] = kept
     end
 
     def self.unroute(channel)
-      _unroute(ch(channel))
-    end
-
-    # a channel's notes (and bend) also go out of MIDI OUT on out_channel (nil: not any more) – to play an
-    # external synth, whose sound may come back on IN 2 as a carrier
-    def self.thru(channel, out_channel = channel)
-      _route_out(ch(channel), out_channel ? ch(out_channel) : -1)
+      ($vibe_channel_routes[channel] || []).each { |r| r.unroute }
+      $vibe_channel_routes[channel] = []
     end
   end
 end

@@ -172,40 +172,8 @@ static void input_process(int inst, const float *const *il, const float *const *
 }
 static const pvf_node_type input_type = { "input", 2, NULL, input_process };
 
-/* ---- MIDI routing (control flow): a channel's notes to nodes and to MIDI OUT, without a trip through Ruby ---- */
-
-#define ROUTES 4
-static int8_t route_node[16][ROUTES];      /* -1 none */
-static int8_t route_out[16];               /* MIDI OUT channel 0..15 for a channel's notes, -1 = not sent */
-static int route_ready;
-
-static void routes_init(void) {
-  memset(route_node, -1, sizeof route_node);
-  memset(route_out, -1, sizeof route_out);
-  route_ready = 1;
-}
-
-int pvf_audio_midi_event(const void *p) {
-  const vibe_event *e = (const vibe_event *)p;
-  if (!route_ready) return 0;
-  if (e->type == VIBE_EV_NOTE) {
-    int ch = e->midi[0] & 15;
-    for (int i = 0; i < ROUTES; i++)
-      if (route_node[ch][i] >= 0) push(route_node[ch][i], e->down ? PVF_CMD_NOTE_ON : PVF_CMD_NOTE_OFF, e->id & 127, e->down ? e->value : 0);
-    if (route_out[ch] >= 0) {
-      int vel = (int)(e->value * 127.0f + 0.5f);
-      if (vel < 1) vel = 1;
-      if (e->down) vibe_midi_send((uint8_t)(0x90 | route_out[ch]), (uint8_t)(e->id & 127), (uint8_t)(vel > 127 ? 127 : vel));
-      else vibe_midi_send((uint8_t)(0x80 | route_out[ch]), (uint8_t)(e->id & 127), 0);
-    }
-  } else if (e->type == VIBE_EV_MIDI && (e->midi[0] & 0xF0) == 0xE0) {   /* pitch bend: +-2 semitones */
-    int ch = e->midi[0] & 15;
-    float semis = (float)(((e->midi[2] << 7) | e->midi[1]) - 8192) / 8192.0f * 2.0f;
-    for (int i = 0; i < ROUTES; i++) if (route_node[ch][i] >= 0) push(route_node[ch][i], PVF_CMD_BEND, 0, semis);
-    if (route_out[ch] >= 0) vibe_midi_send((uint8_t)(0xE0 | route_out[ch]), e->midi[1], e->midi[2]);
-  }
-  return 0;                                /* Ruby hears every note as well (on_note, for the display) */
-}
+/* a command for a node from the control flow (picoruby-vibe's MIDI router) */
+int pvf_audio_node_cmd(int node, int kind, int a, float x) { return push(node, kind, a, x); }
 
 /* ---- Ruby: Vibe::Audio ---- */
 
@@ -278,29 +246,10 @@ static void c_cmd(mrbc_vm *vm, mrbc_value v[], int argc) {
   SET_BOOL_RETURN(push(MRBC_ARG_I(1), MRBC_ARG_I(2), MRBC_ARG_I(3, 0), x));
 }
 
-/* MIDI._route(channel 0..15, node) / _unroute(channel) / _route_out(channel, out_channel or -1) */
-static void c_route(mrbc_vm *vm, mrbc_value v[], int argc) {
-  int ch = MRBC_ARG_I(1) & 15, node = MRBC_ARG_I(2);
-  for (int i = 0; i < ROUTES; i++) if (route_node[ch][i] == node) { SET_TRUE_RETURN(); return; }
-  for (int i = 0; i < ROUTES; i++) if (route_node[ch][i] < 0) { route_node[ch][i] = (int8_t)node; SET_TRUE_RETURN(); return; }
-  SET_FALSE_RETURN();
-}
-static void c_unroute(mrbc_vm *vm, mrbc_value v[], int argc) {
-  int ch = MRBC_ARG_I(1) & 15;
-  memset(route_node[ch], -1, sizeof route_node[ch]);
-  route_out[ch] = -1;
-  SET_NIL_RETURN();
-}
-static void c_route_out(mrbc_vm *vm, mrbc_value v[], int argc) {
-  int ch = MRBC_ARG_I(1) & 15, out = MRBC_ARG_I(2, -1);
-  route_out[ch] = (int8_t)(out >= 0 && out < 16 ? out : -1);
-  SET_NIL_RETURN();
-}
 static void c_dropped(mrbc_vm *vm, mrbc_value v[], int argc) { (void)argc; SET_INT_RETURN((mrbc_int_t)dropped); }
 
 void pvf_audio_rb_init(struct RClass *vibe) {
   pvf_audio_register(&input_type);
-  routes_init();
   mrbc_class *a = mrbc_define_module_under(0, vibe, "Audio");
   mrbc_define_method(0, a, "_new", c_new);
   mrbc_define_method(0, a, "_input", c_input);
@@ -308,8 +257,4 @@ void pvf_audio_rb_init(struct RClass *vibe) {
   mrbc_define_method(0, a, "_output", c_output);
   mrbc_define_method(0, a, "_cmd", c_cmd);
   mrbc_define_method(0, a, "dropped", c_dropped);
-  mrbc_class *m = mrbc_define_module_under(0, vibe, "MIDI");
-  mrbc_define_method(0, m, "_route", c_route);
-  mrbc_define_method(0, m, "_unroute", c_unroute);
-  mrbc_define_method(0, m, "_route_out", c_route_out);
 }

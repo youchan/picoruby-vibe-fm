@@ -271,5 +271,6 @@ void pvf_vibe_init(float sample_rate) {
   pvf_vibe_midi_init(m);
   pvf_vibe_panel_init(m);
   pvf_audio_rb_init(m);
+  pvf_router_rb_init();
   mrbc_run_mrblib(pvf_mrblib_vibe);
 }

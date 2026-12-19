@@ -26,4 +26,10 @@ int  pvf_vibe_sysex_capture(int len);              /* in vibe_on_event (VIBE_EV_
 /* src/vibe_panel.c */
 void pvf_vibe_panel_init(struct RClass *vibe);
 void pvf_vibe_cv_audio(void);                      /* vibe_on_audio: CV / Gate out, CV in */
+
+/* src/vibe_router.c: the MIDI router (control flow) */
+#define PVF_EV_MIDI_FILTER 101                     /* a message for a route's Ruby filter */
+int  pvf_router_event(const vibe_event *e);        /* vibe_on_event, first: notes / MIDI to their routes */
+void pvf_router_poll(void);                        /* scheduled note-offs that are due */
+void pvf_router_rb_init(void);
 #endif
