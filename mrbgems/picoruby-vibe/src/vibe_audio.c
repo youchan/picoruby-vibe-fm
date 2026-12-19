@@ -162,6 +162,9 @@ void pvf_audio_process(const float *in1, const float *in2, float *l, float *r, i
   }
 }
 
+/* audio flow: does the host give input i (0 = IN 1, 1 = IN 2) this block? (NULL while the input is off) */
+int pvf_audio_input_on(int i) { return (i == 0 || i == 1) && cur_in[i] != NULL; }
+
 /* ---- the inputs: IN 1 / IN 2 as nodes ---- */
 
 static void input_process(int inst, const float *const *il, const float *const *ir, int nin, float *ol, float *orr, int n) {

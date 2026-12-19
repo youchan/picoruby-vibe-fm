@@ -47,8 +47,9 @@ carrier = Synth (keys) | PSG (keys) | IN 2 (keys -> MIDI OUT -> external synth)
   line-level source). In the browser press "Audio input" and allow the microphone (use headphones); in VIBE FM VST
   IN 1 is the instrument's sidechain input. The display shows
   `IN 1: vocoder` and the 16-band spectrum of your voice.
-- **NO INPUT: synth mode:** with no voice on IN 1 (off, or quieter than about −40 dB for 300 ms) the keys play the
-  carrier itself through a gentle low-pass, so the firmware always sounds. A voice brings the vocoder back.
+- **NO INPUT: synth mode:** while the host gives no audio input at all (the browser before "Audio input", a plugin
+  without a sidechain) the keys play the carrier itself through a gentle low-pass, so the firmware always sounds.
+  With an input on, only the vocoded sound comes out – as on a real vocoder, the carrier alone is never heard.
 - The four values are DAW parameters (`formant`, `release`, `dry_wet`, `bands`): automate or map them.
 
 | Synth mode | HOME |
@@ -145,7 +146,7 @@ psg = PSG::Source.new                    # PicoRuby's PSG engine; psg.driver is 
 Vibe::Input[1].mode = :mic              # :line, :mic, :guitar (the VIBE's input stage)
 voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)   # carrier: any node – Vibe::Input[2], a Mixer ...
 voc.bands = 16; voc.formant = 1.2; voc.attack = 5; voc.release = 80; voc.dry_wet = 1.0; voc.hf = 0.25
-voc.freeze = true; voc.level = 2.0; voc.fallback = true   # synth mode without a voice (only the modulator decides)
+voc.freeze = true; voc.level = 2.0; voc.fallback = true   # synth mode only while there is no audio input
 voc.levels; voc.synth_mode?
 mix = Mixer.new(daw: true)               # daw: the channels are the DAW's mixer parameters (mix_<n>_level ...)
 ch = mix.add(voc, level: 1.0, pan: 0.0, name: "VOCODER")
@@ -248,7 +249,7 @@ MIDI の送受信(クロック、SysEx、トランスポート)、全ボタン�
 
 - IN 1 にマイクをつないで、歌うかしゃべりながら鍵盤を弾くとボコーダーになります(起動時に入力を要求します。
   ブラウザーでは許可を求められます)。
-- 入力がない(オフ、または約 −40 dB 以下が 300 ms 続いた)ときは「NO INPUT: synth mode」になり、鍵盤でキャリアの
+- オーディオ入力そのものがない(ブラウザで「Audio input」を押す前など)ときは「NO INPUT: synth mode」になり、鍵盤でキャリアの
   シンセがそのまま鳴ります。声が入るとボコーダーに戻ります。
 - エンコーダー 1〜4: フォルマント / リリース / ドライ・ウェット / バンド数(すべて DAW パラメーター)。
   パッド 1〜3: キャリアのシンセ(ノコギリ波・矩形波・三角波)、パッド 4: PSG、パッド 5: 外部シンセ(鍵盤を MIDI OUT

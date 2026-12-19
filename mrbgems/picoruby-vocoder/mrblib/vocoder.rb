@@ -6,12 +6,12 @@
 #   voc = Vocoder.new(modulator: Vibe::Input[1], carrier: Synth.new)   # or carrier: Vibe::Input[2], a Mixer ...
 #   voc.bands = 16                        # 1..20, log-spaced 100 Hz..8 kHz
 #   voc.formant = 1.2                     # shift the synthesis bands (1.0 = none)
-#   voc.attack = 5; voc.release = 80      # ms
+#   voc.attack = 5; voc.release = 60      # ms
 #   voc.dry_wet = 1.0                     # 0 = the voice only, 1 = vocoded only
 #   voc.hf = 0.25                         # the voice's highs (s, t, f) mixed in
 #   voc.freeze = true                     # hold the spectrum
 #   voc.level = 2.0                       # output gain
-#   voc.fallback = true                   # no voice (silent 300 ms): the carrier plays itself (synth mode)
+#   voc.fallback = true                   # no audio input at all (2 s): the carrier plays itself (synth mode)
 #   voc.levels                            # => [0.0..1.0] per band, for drawing
 #   voc.synth_mode?
 class Vocoder < Vibe::Node
@@ -19,8 +19,9 @@ class Vocoder < Vibe::Node
 
   def initialize(modulator: nil, carrier: nil)
     super("vocoder")
-    @bands = 16; @formant = 1.0; @attack = 5.0; @release = 80.0; @dry_wet = 1.0; @hf = 0.25; @level = 2.0
+    @bands = 16; @formant = 1.0; @attack = 5.0; @dry_wet = 1.0; @hf = 0.25; @level = 2.0
     @frozen = false
+    self.release = 60.0                  # short: words stay clear
     request_input
     self.modulator = modulator || Vibe::Input[1]
     self.carrier = carrier if carrier

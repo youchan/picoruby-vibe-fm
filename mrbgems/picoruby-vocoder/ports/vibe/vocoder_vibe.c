@@ -4,9 +4,10 @@
  * Vibe::Input[1]), input 1 = the carrier (a Synth, PSG::Source, Vibe::Input[2] with an external synth, a Mixer of
  * several). Up to 2 of them.
  *
- * The fallback (synth mode): when the modulator is silent (below about -40 dB for 300 ms) the carrier itself fades
- * in through a 2.8 kHz low-pass, so the keys still sound; a voice brings the vocoder back. Only the modulator
- * decides: a silent carrier (an external synth not playing) stays silent.
+ * The fallback (synth mode): when the host gives no audio input at all (the input switched off – a browser before
+ * "Audio input", a plugin without a sidechain) for 2 s, the carrier itself fades in through a 2.8 kHz low-pass, so the
+ * keys still sound. While an input is there the carrier is never heard directly – a real vocoder's behaviour: only
+ * the vocoded sound (and the voice's highs, hf) come out, silence between words stays silence.
  *
  * Commands (parameters) come at the start of a block (pvf_audio.h). Band levels and the synth-mode flag go back to
  * the control flow as 32-bit values only the audio flow writes.
@@ -20,7 +21,7 @@
 #include "pvf_vocoder.h"
 
 #define INSTANCES 2
-#define FB_QUIET_POW 1e-4f                 /* rms 0.01 */
+#define FB_GRACE_S 2.0f                   /* input gone this long: synth mode */
 
 typedef struct {
   vocoder_t vc;
@@ -43,7 +44,7 @@ static void setup(voc *v, float sr) {
   vocoder_params_default(&v->vp);
   vocoder_set_params(&v->vc, &v->vp);
   v->level = 2.0f; v->fallback = 1; v->in_pow = 0; v->fb_amt = 0;
-  v->quiet = (uint32_t)(0.3f * sr);       /* no voice yet: synth mode from the start */
+  v->quiet = (uint32_t)(FB_GRACE_S * sr); /* no input yet: synth mode from the start */
   v->pow_coef = 1.0f - vd_coef(0.05f, sr);
   v->fb_coef = 1.0f - vd_coef(0.08f, sr);
   vd_svf_set(&v->fb_c, 2800.0f, 0.7f, sr);
@@ -81,11 +82,12 @@ static void process(int inst, const float *const *il, const float *const *ir, in
   (void)ir;
   voc *v = &V[inst];
   const float *mod = nin > 0 ? il[0] : NULL, *car = nin > 1 ? il[1] : NULL;
-  uint32_t quiet_limit = (uint32_t)(0.3f * pvf_audio_sample_rate());
+  uint32_t quiet_limit = (uint32_t)(FB_GRACE_S * pvf_audio_sample_rate());
+  int input = pvf_audio_input_on(0) || pvf_audio_input_on(1);
   for (int i = 0; i < n; i++) {
     float m = mod ? mod[i] : 0.0f, c = car ? car[i] : 0.0f;
     v->in_pow += (m * m - v->in_pow) * v->pow_coef;
-    if (v->in_pow > FB_QUIET_POW) v->quiet = 0; else if (v->quiet < quiet_limit) v->quiet++;
+    if (input) v->quiet = 0; else if (v->quiet < quiet_limit) v->quiet++;
     float target = v->fallback && v->quiet >= quiet_limit ? 1.0f : 0.0f;
     v->fb_amt += (target - v->fb_amt) * v->fb_coef;
     int32_t y = vocoder_process_sample(&v->vc, q15(m), q15(c));

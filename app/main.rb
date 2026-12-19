@@ -10,7 +10,7 @@
 #   pad 4             carrier: the PSG (PicoRuby's chip sound)
 #   pad 5             carrier: an external synth – the keys go out of MIDI OUT (ch 1), its sound comes back on IN 2
 #   pad 6             freeze the spectrum
-#   no voice on IN 1: the keys play the carrier itself (synth mode)
+#   no audio input at all (the browser before "Audio input"): the keys play the carrier itself (synth mode)
 require "vibe"
 require "synth"
 require "vocoder"
@@ -31,7 +31,7 @@ mix.add(psg, level: 0.6, name: "PSG")
 Vibe::Audio.output = mix
 
 formant = Vibe.param(:formant, "Formant", 0.5, 2.0, 1.0)
-release = Vibe.param(:release, "Release", 10.0, 500.0, 80.0, "ms")
+release = Vibe.param(:release, "Release", 10.0, 500.0, 60.0, "ms")
 dry_wet = Vibe.param(:dry_wet, "Dry/Wet", 0.0, 1.0, 1.0)
 bands   = Vibe.param(:bands, "Bands", 4.0, 20.0, 16.0, "", 17)
 
@@ -81,7 +81,7 @@ Vibe.controls("VOCODER", [
   ["PAD 5", "carrier: external synth (MIDI OUT ch 1 -> IN 2)"],
   ["PAD 6", "freeze the spectrum"],
   ["MIDI CH 2", "the PSG on its own"],
-  ["NO INPUT", "the keys play the carrier itself"],
+  ["NO INPUT", "audio input off: the keys play the carrier"],
   ["HOME", "this overview"]
 ])
 

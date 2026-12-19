@@ -30,6 +30,7 @@ float pvf_audio_sample_rate(void);
 
 /* the audio flow: run the graph; in1 / in2 = IN 1 / IN 2 (NULL while off) */
 void pvf_audio_process(const float *in1, const float *in2, float *l, float *r, int n);
+int  pvf_audio_input_on(int i);                        /* audio flow: the host gives IN i+1 this block */
 
 /* the control flow */
 void pvf_audio_poll(void);                             /* publish a changed graph the audio has not taken yet */
