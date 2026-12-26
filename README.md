@@ -19,17 +19,31 @@ The demo app is a vocoder: sing or talk into IN 1 and play the keys.
 
 ## Playing the demo
 
-The six keys right of ENTER (K1–K6, or a tap on the tab row) choose the page. K1–K4 choose what sounds; K5 and K6 are
-settings pages (what sounded keeps sounding). It starts on K2 SYNTH, so the keys sound at once; K1 is the vocoder.
+F1–F6 (the soft keys under the display, or a tap on their captions) choose the page. F1–F4 choose what sounds; F5
+and F6 are settings pages (what sounded keeps sounding). It starts on F2 SYNTH, so the keys sound at once; F1 is the
+vocoder.
 
 | Key | Page | Keys play | Encoders 1–4 | Pads |
 |---|---|---|---|---|
-| K1 | **VOCODER** | the carrier, shaped by your voice on IN 1 – silent while you don't sing | formant, release, dry/wet, bands | 6: freeze |
-| K2 | **SYNTH** | the synth alone | cutoff, resonance, attack, release | 1–5: saw, square, triangle, sine, noise |
-| K3 | **PSG** | the PSG alone (3 voices) | 1: volume | 1–4: square, triangle, saw, inverse saw |
-| K4 | **EXT** | an external synth over MIDI OUT ch 1; its sound on IN 2 is the carrier | as K1 | 6: freeze |
-| K5 | CARRIER | – | – | 1–3: K1's carrier: synth, PSG, IN 2 |
-| K6 | MIX | – | VOCODER, SYNTH, PSG levels, master | – |
+| F1 | **VOCODER** | the carrier, shaped by your voice on IN 1 – silent while you don't sing | formant, release, dry/wet, bands | 6: freeze |
+| F2 | **SYNTH** | the VA synth alone | the four values of the area K1–K6 shows | 1–6: presets BASS, LEAD, PAD, BRASS, PLUCK, PWM |
+| F3 | **PSG** | the PSG alone (3 voices) | 1: volume | 1–4: square, triangle, saw, inverse saw |
+| F4 | **EXT** | an external synth over MIDI OUT ch 1; its sound on IN 2 is the carrier | as F1 | 6: freeze |
+| F5 | CARRIER | – | – | 1–3: F1's carrier: synth, PSG, IN 2 |
+| F6 | MIX | – | VOCODER, SYNTH, PSG levels, master | – |
+
+The six keys right of ENTER (K1–K6, or a tap on the tab row of the SYNTH page) make the synth's sound: each opens an
+area of the SYNTH page whose four values are on encoders 1–4. While F1 VOCODER plays the synth, K1–K6 open the
+SYNTH page and the vocoder keeps sounding.
+
+| Key | Area | Encoders 1–4 | The key again |
+|---|---|---|---|
+| K1 | OSC | wave 1, wave 2 (saw, pulse, triangle, sine, noise), pitch 2 (±24 semitones), detune (cents) | – |
+| K2 | MIX | osc 1 ⇄ 2, sub (square, an octave down), noise, pulse width | – |
+| K3 | FILTER | cutoff, resonance, envelope amount (±6 octaves), key track | low-pass → band-pass → high-pass |
+| K4 | F.ENV | the filter envelope's attack, decay, sustain, release | – |
+| K5 | AMP | the amp envelope's attack, decay, sustain, release | – |
+| K6 | LFO | rate, → pitch (cents), → filter (octaves), → pulse width | triangle → saw → square → S&H → sine |
 
 HOME shows the open page's controls. The values are DAW parameters, and so is the mode (`mode`: 0 VOCODER, 1 SYNTH (the default),
 2 PSG, 3 EXT) and the mixer (`mix_<n>_level` ...).
@@ -39,7 +53,7 @@ HOME shows the open page's controls. The values are DAW parameters, and so is th
   IN 1 is the instrument's sidechain input; on the VIBE plug a mic into IN 1 (the demo sets it to mic level:
   `Vibe::Input[1].mode = :mic`).
 - **VOCODER is a vocoder only:** as on a real one, the carrier is never heard on its own – no voice, no sound. To hear
-  the synth or the PSG, choose K2 or K3.
+  the synth or the PSG, choose F2 or F3.
 
 | VOCODER | SYNTH | MIX |
 |---|---|---|
@@ -138,9 +152,16 @@ Test programs for each area are in `test/ruby/` (`*_test.rb`, with a wasmtest sc
 Nodes wired from Ruby and run in the audio flow (16 at most; a connection that makes a loop raises):
 
 ```ruby
-synth = Synth.new(wave: :saw)            # :saw :square :triangle :sine :noise; 8 voices
-synth.attack = 0.01; synth.decay = 0.2; synth.sustain = 0.7; synth.release = 0.3
-synth.cutoff = 3000; synth.resonance = 1.2; synth.detune = 8; synth.level = 0.3
+synth = Synth.new(wave: :saw)            # a VA synth, 8 voices; :saw :square (pulse) :triangle :sine :noise
+synth.wave2 = :square; synth[:pitch2] = 7; synth.detune = 8          # oscillator 2: semitones, cents
+synth[:osc2] = 0.5; synth[:sub] = 0.3; synth[:noise] = 0.0; synth[:pw] = 0.4   # the mix, the pulse width
+synth.cutoff = 3000; synth.resonance = 1.2; synth.filter = :lp       # :lp :bp :hp
+synth[:env_amount] = 0.5; synth[:key_track] = 0.5                     # the filter envelope's depth, the key
+synth[:f_attack] = 0.01; synth[:f_decay] = 0.3; synth[:f_sustain] = 0.2; synth[:f_release] = 0.3
+synth.attack = 0.01; synth.decay = 0.2; synth.sustain = 0.7; synth.release = 0.3   # the amp envelope
+synth[:lfo_rate] = 5; synth.lfo_shape = :triangle; synth[:lfo_pitch] = 15   # :saw :square :sample_hold :sine
+synth[:lfo_filter] = 1.0; synth[:lfo_pw] = 0.3                        # octaves, pulse width
+synth.patch = { cutoff: 800, env_amount: 0.6 }; synth.level = 0.3     # many at once
 psg = PSG::Source.new                    # PicoRuby's PSG engine; psg.driver is the PSG::Driver
 Vibe::Input[1].mode = :mic              # :line, :mic, :guitar (the VIBE's input stage)
 voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)   # carrier: any node – Vibe::Input[2], a Mixer ...
@@ -205,7 +226,7 @@ Vocoder engine tests on the host: `cd mrbgems/picoruby-vocoder/test/host && make
 | `port/vibe/` | `vibe_on_*` entry points (`main.c`), the frame-driven scheduler (`sched.c`), mruby/c HAL and console, a minimal freestanding libc |
 | `mrbgems/picoruby-vibe` | `require "vibe"`: events, MIDI (`vibe_midi.c`), the MIDI router (`vibe_router.c`), the audio graph (`vibe_audio.c`), the display list (`vibe_screen.c`), the panel and CV (`vibe_panel.c`) |
 | `mrbgems/picoruby-vocoder` | `require "vocoder"`: the engine (Q15 samples, Q28 coefficients), the node, host tests |
-| `mrbgems/picoruby-synth` | `require "synth"`: the polyphonic synth node |
+| `mrbgems/picoruby-synth` | `require "synth"`: the polyphonic virtual-analog synth node |
 | `mrbgems/picoruby-mixer` | `require "mixer"`: the mixer node, DAW mixer parameters |
 | `mrbgems/picoruby-psg` | `require "psg"` (from picoruby-fm1): mruby/c binding, VIBE port, `PSG::Source` node |
 | `app/` | `main.rb` (the demo), `firmware.json`, `icon.png` |
@@ -247,13 +268,20 @@ MIDI の送受信(クロック、SysEx、トランスポート)、全ボタン�
 
 ### デモの遊び方
 
-- ENTER の右の6つのキー(K1〜K6、画面のタブをタップしてもOK)でページを切り替えます。K1〜K4 は鳴らすモード、K5・K6 は設定ページです。起動時は K2 SYNTH(すぐ鍵盤で鳴る)。ボコーダーは K1。
-  - K1 VOCODER: IN 1 の声でキャリアを変調(声がなければ無音。本物のボコーダーと同じ)
-  - K2 SYNTH: シンセ単体。パッド1〜5で波形、ノブでカットオフ・レゾナンス・アタック・リリース
-  - K3 PSG: PSG 単体。パッド1〜4で音色、ノブ1で音量
-  - K4 EXT: 鍵盤を MIDI OUT ch1 に出し、IN 2 に戻ってきた外部シンセの音をキャリアにする
-  - K5 CARRIER: K1 のキャリア(シンセ / PSG / IN 2)を選ぶ
-  - K6 MIX: VOCODER / SYNTH / PSG とマスターの音量
+- 画面の下の F1〜F6(ソフトキー。画面の表示をタップしてもOK)でページを切り替えます。F1〜F4 は鳴らすモード、F5・F6 は設定ページです。起動時は F2 SYNTH(すぐ鍵盤で鳴る)。ボコーダーは F1。
+  - F1 VOCODER: IN 1 の声でキャリアを変調(声がなければ無音。本物のボコーダーと同じ)
+  - F2 SYNTH: VA シンセ単体。パッド1〜6でプリセット(BASS / LEAD / PAD / BRASS / PLUCK / PWM)
+  - F3 PSG: PSG 単体。パッド1〜4で音色、ノブ1で音量
+  - F4 EXT: 鍵盤を MIDI OUT ch1 に出し、IN 2 に戻ってきた外部シンセの音をキャリアにする
+  - F5 CARRIER: F1 のキャリア(シンセ / PSG / IN 2)を選ぶ
+  - F6 MIX: VOCODER / SYNTH / PSG とマスターの音量
+- ENTER の右の K1〜K6 と エンコーダー1〜4 で VA シンセの音作り(SYNTH ページが開きます。F1 VOCODER でシンセがキャリアのときはボコーダーが鳴ったまま):
+  - K1 OSC: 波形1、波形2(SAW / PULSE / TRI / SINE / NOISE)、OSC2 のピッチ(半音)、デチューン(セント)
+  - K2 MIX: OSC1⇄2 のバランス、サブオシレーター、ノイズ、パルス幅
+  - K3 FILTER: カットオフ、レゾナンス、エンベロープ量、キートラック。K3 をもう一度押すと LP → BP → HP
+  - K4 F.ENV: フィルターエンベロープの A / D / S / R
+  - K5 AMP: アンプエンベロープの A / D / S / R
+  - K6 LFO: レート、→ピッチ、→フィルター、→パルス幅。K6 をもう一度押すと波形(TRI → SAW → SQR → S&H → SINE)
 - HOME で今のページの操作一覧。値とモードは DAW パラメーターにもなっています。
 - マイク: ブラウザでは「Audio input」を押して許可(ヘッドホン推奨、ウィンドウ幅 1100px 以上)、VIBE FM VST ではサイドチェーン入力、実機では IN 1。
 
