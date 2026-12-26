@@ -4,9 +4,15 @@
 
 PicoRuby を VIBE FM に移植し、ボコーダーを mrbgem として載せたもの。picoruby-fm1 から派生。
 
-**Status:** work in progress. Builds, passes `vibe-check` (stage 1), runs in `wasmtest`; not yet played on the hardware.
+**Status:** 1.0. Passes `vibe-check` (stage 1) and plays in the [Web Player](https://play.thefirmwarehub.com/); not yet
+played on the hardware.
 
-![The vocoder: a vowel on IN 1 shapes a C major chord](docs/img/vocoder.png)
+**Try it:** download `picoruby-vibe-fm.wasm` from the [latest release](https://github.com/youchan/picoruby-vibe-fm/releases/latest),
+drop it onto the [Web Player](https://play.thefirmwarehub.com/) and play the keys: it starts as a synth. For the vocoder
+press **F1**, turn on "Audio input", put on headphones, hold a chord and talk. In VIBE FM VST, drop
+`picoruby-vibe-fm.zip` onto the plugin window.
+
+![The vocoder: a synthetic voice on IN 1 shapes a chord](docs/img/mode-vocoder.png)
 
 ## What it is
 
@@ -15,7 +21,7 @@ mruby/c VM from [PicoRuby](https://github.com/picoruby/picoruby) and runs a Ruby
 program gets the VIBE's keys, knobs, pads, display and DAW parameters (`require "vibe"`), a channel vocoder whose
 modulator is the audio input (`require "vocoder"`), and PicoRuby's PSG chip-sound engine (`require "psg"`).
 
-The demo app is a vocoder: sing or talk into IN 1 and play the keys.
+The demo app is a vocoder and a virtual-analog synth: play the keys, or sing and talk into IN 1 while you play.
 
 ## Playing the demo
 
@@ -55,9 +61,9 @@ HOME shows the open page's controls. The values are DAW parameters, and so is th
 - **VOCODER is a vocoder only:** as on a real one, the carrier is never heard on its own – no voice, no sound. To hear
   the synth or the PSG, choose F2 or F3.
 
-| VOCODER | SYNTH | MIX |
+| SYNTH, K1 OSC | SYNTH, K3 FILTER | MIX |
 |---|---|---|
-| ![VOCODER](docs/img/mode-vocoder.png) | ![SYNTH](docs/img/mode-synth.png) | ![MIX](docs/img/mode-mix.png) |
+| ![SYNTH](docs/img/mode-synth.png) | ![The filter](docs/img/synth-filter.png) | ![MIX](docs/img/mode-mix.png) |
 
 The audio graph of the demo (all wired in `app/main.rb`):
 
@@ -165,7 +171,7 @@ synth.patch = { cutoff: 800, env_amount: 0.6 }; synth.level = 0.3     # many at 
 psg = PSG::Source.new                    # PicoRuby's PSG engine; psg.driver is the PSG::Driver
 Vibe::Input[1].mode = :mic              # :line, :mic, :guitar (the VIBE's input stage)
 voc = Vocoder.new(modulator: Vibe::Input[1], carrier: synth)   # carrier: any node – Vibe::Input[2], a Mixer ...
-voc.bands = 16; voc.formant = 1.2; voc.attack = 5; voc.release = 80; voc.dry_wet = 1.0; voc.hf = 0.25
+voc.bands = 16; voc.formant = 1.2; voc.attack = 5; voc.release = 80; voc.dry_wet = 1.0; voc.hf = 0.0
 voc.freeze = true; voc.level = 2.0
 voc.fallback = true                     # opt-in: without any audio input the carrier plays itself
 voc.levels; voc.synth_mode?
@@ -265,6 +271,12 @@ PicoRuby の mruby/c VM を VIBE FM の 1 本の `.wasm`(wasm32-freestanding、l
 ボコーダー(`require "vocoder"`)、PicoRuby の PSG 音源(`require "psg"`)が使えます。`require "vibe"` には
 MIDI の送受信(クロック、SysEx、トランスポート)、全ボタンと LED、FOCUS、タッチ、ペダル、CLK IN、CV/Gate、
 ビットマップ描画も入っています(英語の「Ruby API」節を参照)。Ruby の VM ヒープは 4 MB です。
+
+### すぐ試す
+
+[最新の Release](https://github.com/youchan/picoruby-vibe-fm/releases/latest) の `picoruby-vibe-fm.wasm` を
+[Web Player](https://play.thefirmwarehub.com/) にドロップすると、シンセとしてすぐ鍵盤で鳴ります。ボコーダーは F1 を押して
+「Audio input」をオンにし、ヘッドホンをつけて、和音を押さえながらしゃべってください。
 
 ### デモの遊び方
 
