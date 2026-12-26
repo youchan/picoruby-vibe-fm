@@ -1,42 +1,49 @@
-# VIBE Box Challenge – submission notes (draft)
+# VIBE Box Challenge – submission notes
 
-Rules: https://thefirmwarehub.com/lab/rules/ – deadline 2026-12-27 23:59 CET.
+Rules: https://thefirmwarehub.com/lab/rules/ – submissions close 2026-12-27 23:59 CET (2026-12-28 07:59 JST).
+Form: https://thefirmwarehub.com/submit/?device=vibe
 
-## Name (≤ 40 characters)
+## Form
 
-**PicoRuby VIBE FM** (16 characters) – chosen. The same as the repository's name, so it says it is a port; the
-vocoder is told by the description. (`app/firmware.json` "name", the README title and HOME's default title match.)
+| Field | Value |
+|---|---|
+| Device | VIBE FM (native Vibe) |
+| Source | Open source |
+| Repository | https://github.com/youchan/picoruby-vibe-fm |
+| Name of the firmware | PicoRuby VIBE FM |
+| Your name | youchan |
+| Challenge | tick the VIBE Box Challenge box |
 
-## One line
+One line:
 
-A Ruby-programmable vocoder: PicoRuby runs inside the Vibe, your voice on IN 1 shapes the synth you play.
+> Program a VIBE FM in Ruby: PicoRuby runs inside the Vibe, with a vocoder and a virtual-analog synth as its demo.
 
-日本語: Ruby で書ける VIBE FM のボコーダー。PicoRuby が Vibe の中で動き、IN 1 の声が鍵盤のシンセを変える。
+Anything Sven should know:
 
-## VIBE features used
+> A port of PicoRuby (the mruby/c VM, MIT) to VIBE FM, derived from my picoruby-fm1; credits are in NOTICE.
+> VIBE features the FM-1 does not have: audio inputs (IN 1 is the vocoder's voice, IN 2 an external carrier), the
+> 480x320 screen, pads, the four knobs, and a 4 MB heap for the Ruby VM. CV/Gate and the DAW's transport are available
+> to Ruby programs. Tip: it starts as a synth; press F1 and turn on the audio input for the vocoder.
+> Built with SDK Zig 0.13.0; vibe-check: PASSED. Not tested on VIBE hardware.
 
-- Audio input (IN 1 as the vocoder's modulator; `VIBE_REQ_AUDIO_INPUT`)
-- 480 x 320 screen (16-band spectrum, values, status)
-- Four knobs (formant, release, dry/wet, bands; knob rings via `vibe_led_ring`)
-- Pads (carrier select, freeze; pad LEDs)
-- DAW parameters (`formant`, `release`, `dry_wet`, `bands`)
-- HOME controls (`vg_controls`, declared from Ruby)
-- Notes from keys, MIDI and the DAW (`vibe_notes`)
-- Two flows (`VIBE_PARALLEL_AUDIO`)
+## The hub's card
 
-## Screenshots (wasmtest, 480 x 320)
+`fmhub.json` in the repository's root (text, kinds, `docs/card.png`). The hub documents it for the FM-1 and SMK-37 and
+names no device id for a Vibe, so `devices` is left out; the device is chosen in the form.
 
-- `docs/img/vocoder.png` – a synthetic "a" on IN 1, C major chord: the 16-band spectrum
-- `docs/img/synth-mode.png` – no input: "NO INPUT: synth mode"
-- `docs/img/home.png` – the HOME overview
-- `docs/img/icon.png` – the icon (960 x 540)
+After the form is sent, the hub mails a confirmation link and a code. The code goes into `fmhub.json` on `main` as
+`"verify": "hub-xxxxxxxx"`.
 
-## Package
+## Release
 
-`sh scripts/build.sh` → `build/picoruby-vibe-fm.zip` (wasm + json + png). vibe-check: PASSED (stage 1).
+Tag `v1.0`, with `picoruby-vibe-fm.wasm`, `picoruby-vibe-fm.zip` (wasm + json + png) and a screenshot, built by
+`sh scripts/build.sh`.
 
-## Still to do before submitting
+## Checked
 
-- Play it on the hardware or in VIBE FM VST and listen (so far: wasmtest + vibe-check only).
-- A short demo video / audio clip.
-- Publish the repository (not created on GitHub yet) and fill in the URL.
+- `vibe-check`: PASSED (stage 1).
+- Web Player: played, and the vocoder confirmed by ear (2026-12-21).
+- VIBE FM VST: not yet. The rules ask for the Playground *and* the plugin.
+- Hardware: not tested.
+
+Screenshots come from wasmtest: `test/audio/modes.json` and `test/audio/shots.json`.

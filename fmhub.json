@@ -1,0 +1,9 @@
+{
+  "what": "Program a VIBE FM in Ruby. PicoRuby runs inside the Vibe, and its demo is a vocoder and an 8-voice virtual-analog synth: sing into IN 1 and play the keys. Synth, PSG, vocoder, mixer and MIDI routes are all wired together in one Ruby file.",
+  "displayname": "PicoRuby VIBE FM",
+  "author": "youchan",
+  "kinds": ["synth", "other"],
+  "image": "docs/card.png",
+  "color": "#E84E40",
+  "sounds": "none"
+}
