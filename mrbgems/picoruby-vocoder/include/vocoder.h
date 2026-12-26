@@ -44,9 +44,13 @@ typedef struct {
 
 typedef struct {
     vocoder_biquad_t analysis;   /* band-pass on the modulator (voice) */
+    vocoder_biquad_t analysis2;  /* ... a second one in series: 4th order, the bands overlap less (clearer words) */
     vocoder_biquad_t synthesis;  /* band-pass on the carrier (synth) */
+    vocoder_biquad_t synthesis2; /* ... and its second section */
     float center_hz;             /* analysis center frequency (design time only) */
-    int32_t envelope;            /* Q15: smoothed rectified analysis output */
+    int32_t envelope;            /* Q15: smoothed rectified analysis output (the attack / release follower) */
+    int32_t smooth;              /* Q15: the envelope through a second, fixed one-pole (less of the voice's buzz) */
+    int32_t carrier_env;         /* Q15: the carrier's own level in this band (for flatten) */
 } vocoder_band_t;
 
 /* UI/knob-facing parameters: plain float, set rarely (not per sample).
@@ -59,6 +63,8 @@ typedef struct {
     float hf_passthrough;   /* 0..1, amount of raw high-frequency voice mixed in */
     float formant_shift;    /* ratio applied to synthesis center freqs, 1.0 = none */
     int freeze;             /* non-zero: hold envelopes, stop updating */
+    float flatten;          /* 0..1: each band of the carrier brought to the same level first, so the voice's
+                               spectrum (its formants) is what the output gets – 1 = fully, 0 = the carrier as is */
 } vocoder_params_t;
 
 typedef struct {
@@ -74,6 +80,9 @@ typedef struct {
     int32_t release_coeff_q15;
     int32_t dry_wet_q15;
     int32_t hf_passthrough_q15;
+    int32_t smooth_coeff_q15;     /* the second envelope stage */
+    int32_t carrier_attack_q15, carrier_release_q15;
+    int32_t flatten_q15;
 } vocoder_t;
 
 /* Fills vc->params with sensible defaults (see vocoder.c for values). */

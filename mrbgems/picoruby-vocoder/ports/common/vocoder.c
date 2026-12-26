@@ -102,6 +102,10 @@ static int32_t biquad_process(vocoder_biquad_t *f, int32_t in) {
     return out;
 }
 
+static void biquad_copy_coeffs(vocoder_biquad_t *to, const vocoder_biquad_t *from) {
+    to->b0 = from->b0; to->b1 = from->b1; to->b2 = from->b2; to->a1 = from->a1; to->a2 = from->a2;
+}
+
 static void biquad_reset_state(vocoder_biquad_t *f) {
     f->x1 = f->x2 = f->y1 = f->y2 = 0;
 }
@@ -155,14 +159,21 @@ static void biquad_set_highpass(vocoder_biquad_t *f, float sample_rate,
 #define VOCODER_BAND_LOW_HZ 100.0f
 #define VOCODER_BAND_HIGH_HZ 8000.0f
 #define VOCODER_HF_CUTOFF_HZ 4000.0f
+#define VOCODER_BW_SERIES 1.5f          /* two sections in series are narrower: each one this much wider */
+#define VOCODER_SMOOTH_S 0.006f           /* the second envelope stage: takes the voice's pitch out of the envelope */
+#define VOCODER_CARRIER_ATTACK_S 0.005f   /* the carrier's band levels (flatten) */
+#define VOCODER_CARRIER_RELEASE_S 0.05f
+#define VOCODER_FLATTEN_MAX_GAIN 16       /* flatten lifts a quiet carrier band 24 dB at most */
+#define VOCODER_FLATTEN_FLOOR 16          /* Q15: below this (-66 dBFS) a carrier band counts as silent */
 
 void vocoder_params_default(vocoder_params_t *params) {
     params->dry_wet = 1.0f;
     params->attack_ms = 5.0f;
     params->release_ms = 80.0f;
-    params->hf_passthrough = 0.25f;
+    params->hf_passthrough = 0.0f;
     params->formant_shift = 1.0f;
     params->freeze = 0;
+    params->flatten = 1.0f;
 }
 
 static void vocoder_update_time_constants(vocoder_t *vc) {
@@ -171,6 +182,9 @@ static void vocoder_update_time_constants(vocoder_t *vc) {
     float release_coeff = 1.0f - vdr_expf(-1.0f / (sr * (vc->params.release_ms * 0.001f)));
     vc->attack_coeff_q15 = to_q15(attack_coeff);
     vc->release_coeff_q15 = to_q15(release_coeff);
+    vc->smooth_coeff_q15 = to_q15(1.0f - vdr_expf(-1.0f / (sr * VOCODER_SMOOTH_S)));
+    vc->carrier_attack_q15 = to_q15(1.0f - vdr_expf(-1.0f / (sr * VOCODER_CARRIER_ATTACK_S)));
+    vc->carrier_release_q15 = to_q15(1.0f - vdr_expf(-1.0f / (sr * VOCODER_CARRIER_RELEASE_S)));
 }
 
 static void vocoder_rebuild_filters(vocoder_t *vc) {
@@ -181,13 +195,15 @@ static void vocoder_rebuild_filters(vocoder_t *vc) {
     for (i = 0; i < vc->num_bands; i++) {
         vocoder_band_t *band = &vc->bands[i];
         band->center_hz = VOCODER_BAND_LOW_HZ * vdr_powf(ratio, (float)i + 0.5f);
-        biquad_set_bandpass(&band->analysis, vc->sample_rate, band->center_hz, bw_octaves);
+        biquad_set_bandpass(&band->analysis, vc->sample_rate, band->center_hz, bw_octaves * VOCODER_BW_SERIES);
+        biquad_copy_coeffs(&band->analysis2, &band->analysis);
 
         float synth_hz = band->center_hz * vc->params.formant_shift;
         float nyquist_guard = vc->sample_rate * 0.45f;
         if (synth_hz > nyquist_guard) synth_hz = nyquist_guard;
         if (synth_hz < 20.0f) synth_hz = 20.0f;
-        biquad_set_bandpass(&band->synthesis, vc->sample_rate, synth_hz, bw_octaves);
+        biquad_set_bandpass(&band->synthesis, vc->sample_rate, synth_hz, bw_octaves * VOCODER_BW_SERIES);
+        biquad_copy_coeffs(&band->synthesis2, &band->synthesis);
     }
 
     biquad_set_highpass(&vc->hf_hpf, vc->sample_rate, VOCODER_HF_CUTOFF_HZ, 0.707f);
@@ -204,14 +220,19 @@ void vocoder_init(vocoder_t *vc, float sample_rate, int num_bands) {
 
     for (i = 0; i < num_bands; i++) {
         biquad_reset_state(&vc->bands[i].analysis);
+        biquad_reset_state(&vc->bands[i].analysis2);
         biquad_reset_state(&vc->bands[i].synthesis);
+        biquad_reset_state(&vc->bands[i].synthesis2);
         vc->bands[i].envelope = 0;
+        vc->bands[i].smooth = 0;
+        vc->bands[i].carrier_env = 0;
     }
     biquad_reset_state(&vc->hf_hpf);
 
     vocoder_params_default(&vc->params);
     vc->dry_wet_q15 = to_q15(vc->params.dry_wet);
     vc->hf_passthrough_q15 = to_q15(vc->params.hf_passthrough);
+    vc->flatten_q15 = to_q15(vc->params.flatten);
     vocoder_update_time_constants(vc);
     vocoder_rebuild_filters(vc);
 }
@@ -224,6 +245,7 @@ void vocoder_set_params(vocoder_t *vc, const vocoder_params_t *params) {
     vc->params = *params;
     vc->dry_wet_q15 = to_q15(params->dry_wet);
     vc->hf_passthrough_q15 = to_q15(params->hf_passthrough);
+    vc->flatten_q15 = to_q15(params->flatten);
 
     if (times_changed) vocoder_update_time_constants(vc);
     if (formant_changed) vocoder_rebuild_filters(vc);
@@ -236,17 +258,32 @@ int32_t vocoder_process_sample(vocoder_t *vc, int32_t modulator_in, int32_t carr
     for (i = 0; i < vc->num_bands; i++) {
         vocoder_band_t *band = &vc->bands[i];
 
-        int32_t analysis_out = biquad_process(&band->analysis, modulator_in);
+        int32_t analysis_out = biquad_process(&band->analysis2, biquad_process(&band->analysis, modulator_in));
         int32_t rectified = analysis_out < 0 ? -analysis_out : analysis_out;
 
         if (!vc->params.freeze) {
             int32_t coeff = (rectified > band->envelope) ? vc->attack_coeff_q15 : vc->release_coeff_q15;
             band->envelope += (int32_t)(((int64_t)coeff * (rectified - band->envelope)) >> 15);
+            band->smooth += (int32_t)(((int64_t)vc->smooth_coeff_q15 * (band->envelope - band->smooth)) >> 15);
         }
 
         {
-            int32_t synthesis_out = biquad_process(&band->synthesis, carrier_in);
-            wet_sum += ((int64_t)synthesis_out * band->envelope) >> 15;
+            int32_t synthesis_out = biquad_process(&band->synthesis2, biquad_process(&band->synthesis, carrier_in));
+            int32_t crect = synthesis_out < 0 ? -synthesis_out : synthesis_out;
+            int32_t ccoef = (crect > band->carrier_env) ? vc->carrier_attack_q15 : vc->carrier_release_q15;
+            band->carrier_env += (int32_t)(((int64_t)ccoef * (crect - band->carrier_env)) >> 15);
+            int32_t env = band->smooth;
+            int32_t plain = (int32_t)(((int64_t)synthesis_out * env) >> 15);
+            if (vc->flatten_q15 > 0) {
+                /* flatten: the carrier band at the voice band's level (env / the carrier's own level), capped */
+                int32_t den = band->carrier_env;
+                if (den < env / VOCODER_FLATTEN_MAX_GAIN) den = env / VOCODER_FLATTEN_MAX_GAIN;
+                if (den < VOCODER_FLATTEN_FLOOR) den = VOCODER_FLATTEN_FLOOR;
+                int32_t flat = (int32_t)((((int64_t)synthesis_out * env) / den) >> 2);
+                wet_sum += plain + (((int64_t)vc->flatten_q15 * (flat - plain)) >> 15);
+            } else {
+                wet_sum += plain;
+            }
         }
     }
 

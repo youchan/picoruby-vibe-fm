@@ -8,9 +8,11 @@
 #   voc.formant = 1.2                     # shift the synthesis bands (1.0 = none)
 #   voc.attack = 5; voc.release = 60      # ms
 #   voc.dry_wet = 1.0                     # 0 = the voice only, 1 = vocoded only
-#   voc.hf = 0.25                         # the voice's highs (s, t, f) mixed in
+#   voc.hf = 0.0                          # the voice's own highs (s, t, f) mixed in, with its own pitch (default 0)
 #   voc.freeze = true                     # hold the spectrum
 #   voc.level = 2.0                       # output gain
+#   voc.gate = 0.002                      # the noise gate's lowest threshold (RMS; it also follows the mic's noise)
+#   voc.gate_open?                        # => true while the voice gets through
 #   voc.fallback = true                   # opt-in: no audio input at all (2 s): the carrier plays itself
 #   voc.levels                            # => [0.0..1.0] per band, for drawing
 #   voc.synth_mode?
@@ -19,9 +21,10 @@ class Vocoder < Vibe::Node
 
   def initialize(modulator: nil, carrier: nil)
     super("vocoder")
-    @bands = 16; @formant = 1.0; @attack = 5.0; @dry_wet = 1.0; @hf = 0.25; @level = 2.0
+    @bands = 16; @formant = 1.0; @attack = 5.0; @dry_wet = 1.0; @hf = 0.0; @level = 2.0
     @frozen = false
     self.release = 60.0                  # short: words stay clear
+    self.hf = 0.0
     request_input
     self.modulator = modulator || Vibe::Input[1]
     self.carrier = carrier if carrier
@@ -38,6 +41,8 @@ class Vocoder < Vibe::Node
   def freeze=(on);  @frozen = on;  param(5, on ? 1 : 0); end
   def level=(x);    @level = x;    param(6, x); end
   def fallback=(on);               param(7, on ? 1 : 0); end
+  def gate=(x);     @gate = x;     param(9, x); end
+  def gate;         @gate || 0.002; end
   def frozen?;      @frozen;       end
 
   def bands=(n)
@@ -54,5 +59,9 @@ class Vocoder < Vibe::Node
 
   def synth_mode?
     _synth_mode(@index)
+  end
+
+  def gate_open?
+    _gate_open(@index)
   end
 end
