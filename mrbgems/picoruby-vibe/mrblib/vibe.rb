@@ -78,9 +78,10 @@ module Vibe
   $vibe_focus = nil
   $vibe_param_hooks = {}
 
-  # a gem's own handler for one parameter (Mixer's channels): called before Vibe.on_param
-  def self.param_hook(index, &block)
-    $vibe_param_hooks[index] = block
+  # a gem's own handler for one parameter (Mixer's channels): target.from_daw(field, value), before Vibe.on_param.
+  # An object, not a block: in mruby/c a block can't use a method's local variables once that method has returned.
+  def self.param_hook(index, target, field)
+    $vibe_param_hooks[index] = [target, field]
   end
 
   def self.on_note(&block)
@@ -149,7 +150,7 @@ module Vibe
       $vibe_button.call(id, down) if $vibe_button
     when EV_PARAM
       hook = $vibe_param_hooks[id]
-      hook.call(value) if hook
+      hook[0].from_daw(hook[1], value) if hook
       $vibe_param.call(id, value) if $vibe_param
     when EV_MIDI
       dispatch_midi(ev[4], ev[5], ev[6])

@@ -215,6 +215,7 @@ pip install ziglang==0.13.0          # scripts/zig runs it; a `zig` on PATH or Z
 sh scripts/build.sh                  # -> build/picoruby-vibe-fm.wasm, .json, .png, .zip
 node vendor/vibe-fm-sdk/tools/vibe-check.mjs build/picoruby-vibe-fm.wasm   # must end with PASSED
 sh scripts/test-vocoder.sh           # a synthetic voice on IN 1 in wasmtest -> build/test-vocoder/
+sh scripts/test-restore.sh           # a DAW restoring every parameter, then a note -> OK
 ```
 
 `sh scripts/build.sh some.rb` builds another Ruby program instead of `app/main.rb` (see `test/ruby/`). The first
@@ -236,7 +237,7 @@ Vocoder engine tests on the host: `cd mrbgems/picoruby-vocoder/test/host && make
 | `mrbgems/picoruby-mixer` | `require "mixer"`: the mixer node, DAW mixer parameters |
 | `mrbgems/picoruby-psg` | `require "psg"` (from picoruby-fm1): mruby/c binding, VIBE port, `PSG::Source` node |
 | `app/` | `main.rb` (the demo), `firmware.json`, `icon.png` |
-| `scripts/` | `build.sh`, `test-vocoder.sh`, `make_icon.py`, `zig` |
+| `scripts/` | `build.sh`, `test-vocoder.sh`, `test-restore.sh`, `make_icon.py`, `zig` |
 | `test/` | Ruby test programs, the synthetic voice |
 | `build_config/` | reserved for an `MRuby::CrossBuild` (the build is `scripts/build.sh` today) |
 
