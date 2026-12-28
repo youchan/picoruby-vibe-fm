@@ -36,7 +36,7 @@ After the form is sent, the hub mails a confirmation link and a code. The code g
 
 ## Release
 
-Tag `v1.0`, with `picoruby-vibe-fm.wasm`, `picoruby-vibe-fm.zip` (wasm + json + png) and a screenshot, built by
+Tag `v1.0` (`v1.0.1`: the mixer restore fix), with `picoruby-vibe-fm.wasm`, `picoruby-vibe-fm.zip` (wasm + json + png) and a screenshot, built by
 `sh scripts/build.sh`.
 
 ## Checked
