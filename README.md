@@ -4,7 +4,7 @@
 
 PicoRuby を VIBE FM に移植し、ボコーダーを mrbgem として載せたもの。picoruby-fm1 から派生。
 
-**Status:** 1.0. Passes `vibe-check` (stage 1) and plays in the [Web Player](https://play.thefirmwarehub.com/); not yet
+**Status:** 1.0.1. Passes `vibe-check` (stage 1) and plays in the [Web Player](https://play.thefirmwarehub.com/); not yet
 played on the hardware.
 
 **Try it:** download `picoruby-vibe-fm.wasm` from the [latest release](https://github.com/youchan/picoruby-vibe-fm/releases/latest),
