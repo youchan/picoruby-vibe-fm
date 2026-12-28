@@ -72,7 +72,7 @@ class Mixer < Vibe::Node
            Vibe.param("mix_#{n}_mute", "#{ch.name} Mute", 0.0, 1.0, 0.0, "", 2),
            Vibe.param("mix_#{n}_solo", "#{ch.name} Solo", 0.0, 1.0, 0.0, "", 2)]
       ch.daw_params(p)
-      p.each_with_index { |prm, field| Vibe.param_hook(prm.index) { |v| ch.from_daw(field, v) } }
+      p.each_with_index { |prm, field| Vibe.param_hook(prm.index, ch, field) }
     end
     ch.level = level
     ch.pan = pan
